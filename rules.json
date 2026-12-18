@@ -1,6 +1,6 @@
 {
- "version": 2,
- "note": "lista de Iván 18/12",
+ "version": 3,
+ "note": "todas las palabras de Iván avisan solas; drops/preventa ALTA",
  "keywords": {
   "ARCHIVE": [
    "dior homme",
@@ -46,7 +46,17 @@
    "burberry",
    "mcm",
    "ricks",
-   "chrome hearts"
+   "chrome hearts",
+   "drop",
+   "drops",
+   "dropcito",
+   "dropsito",
+   "dropeando",
+   "dropeo",
+   "nuevo drop",
+   "preventa",
+   "preventa activa",
+   "pre venta"
   ],
   "BRAND": [
    "jnco",
@@ -132,7 +142,48 @@
    "jean robin",
    "jeans robin",
    "pantalon robin",
-   "audigier"
+   "audigier",
+   "robin",
+   "robins",
+   "lauren",
+   "ralph",
+   "emperlado",
+   "emperlada",
+   "full diseno",
+   "diseno",
+   "disenador",
+   "archive",
+   "costura",
+   "costuras",
+   "joey",
+   "billy",
+   "straight",
+   "rock",
+   "red tag",
+   "grail",
+   "surf",
+   "premium",
+   "chrome",
+   "jesse",
+   "pinkman",
+   "jesse pinkman",
+   "chief keef",
+   "shady",
+   "fox",
+   "wings",
+   "polo",
+   "bootcut",
+   "campana",
+   "track",
+   "al mas rapido",
+   "rapido",
+   "fast",
+   "certero",
+   "actualizacion",
+   "lote",
+   "lote y2k",
+   "sanotti",
+   "sanoti"
   ],
   "GARMENT_HOT": [
    "baggy",
@@ -148,10 +199,7 @@
    "puffer",
    "track jacket",
    "chupin no",
-   "bootcut",
-   "campana",
-   "oxford",
-   "track"
+   "oxford"
   ],
   "GARMENT": [
    "jean",
@@ -182,7 +230,6 @@
    "polar",
    "sweater",
    "cardigan",
-   "polo",
    "chomba",
    "prendas",
    "prenda"
@@ -197,7 +244,6 @@
    "90s",
    "noventoso",
    "vintage",
-   "archive",
    "original",
    "originales",
    "importado",
@@ -227,34 +273,7 @@
    "de coleccion",
    "bordado",
    "estampado",
-   "robin",
-   "lauren",
-   "ralph",
-   "emperlado",
-   "emperlada",
-   "full diseno",
-   "diseno",
-   "disenador",
-   "costura",
-   "costuras",
-   "joey",
-   "billy",
-   "straight",
-   "rock",
-   "red tag",
-   "grail",
-   "surf",
-   "premium",
-   "chrome",
-   "jesse",
-   "pinkman",
-   "jesse pinkman",
-   "chief keef",
-   "shady",
-   "fox",
-   "wings",
-   "alas",
-   "robins"
+   "alas"
   ],
   "INTENT": [
    "vendo",
@@ -285,20 +304,10 @@
    "oferta",
    "barato",
    "regalado",
-   "drop",
-   "dropcito",
-   "actualizacion",
    "nuevo ingreso",
-   "ingreso",
-   "dropsito",
-   "dropeando",
-   "al mas rapido",
-   "rapido",
-   "fast",
-   "certero"
+   "ingreso"
   ],
   "QUANTITY": [
-   "lote",
    "lotes",
    "fardo",
    "fardos",
@@ -312,8 +321,7 @@
    "kilos",
    "x kilo",
    "surtido",
-   "stock",
-   "lote y2k"
+   "stock"
   ],
   "NEGATIVE": [
    "busco",
@@ -332,5 +340,10 @@
    "ya vendido",
    "vendido"
   ]
+ },
+ "thresholds": {
+  "alta": 55,
+  "media": 40,
+  "baja": 25
  }
 }
