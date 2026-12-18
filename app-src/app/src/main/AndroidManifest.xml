@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Solo para mandar la copia a Telegram (opcional) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Para mostrarte las alertas -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Para pedirte que el ahorro de batería no cierre el radar -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Para instalar las versiones nuevas desde el botón Actualizar (siempre con tu confirmación) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Para poder abrir WhatsApp desde la alerta -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/no_backup"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity android:name=".ui.MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ui.KeywordsActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.SuggestionsActivity" />
+        <activity android:name=".ui.UpdateActivity" android:exported="false" />
+        <activity android:name=".ui.SettingsActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.OpenChatActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+
+        <service
+            android:name=".service.WhatsAppListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

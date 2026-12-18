@@ -1,0 +1,59 @@
+package com.gorditaancha.radar.data
+
+import android.content.Context
+import com.gorditaancha.radar.engine.Priority
+import com.gorditaancha.radar.engine.Thresholds
+
+/**
+ * Ajustes de la app. Se guardan en el almacenamiento privado de la app:
+ * ninguna otra app puede leerlos y no se suben a copias de seguridad
+ * (allowBackup=false en el manifiesto).
+ */
+class Prefs(ctx: Context) {
+    private val p = ctx.applicationContext.getSharedPreferences("radar", Context.MODE_PRIVATE)
+
+    var paused: Boolean
+        get() = p.getBoolean("paused", false)
+        set(v) = p.edit().putBoolean("paused", v).apply()
+
+    /** Desde qué prioridad suena una alerta (las demás quedan en el historial). */
+    var minAlert: Priority
+        get() = Priority.valueOf(p.getString("minAlert", Priority.MEDIA.name)!!)
+        set(v) = p.edit().putString("minAlert", v.name).apply()
+
+    var cooldownMin: Int
+        get() = p.getInt("cooldownMin", 30)
+        set(v) = p.edit().putInt("cooldownMin", v).apply()
+
+    var thresholds: Thresholds
+        get() = Thresholds(p.getInt("tAlta", 65), p.getInt("tMedia", 40), p.getInt("tBaja", 25))
+        set(v) = p.edit().putInt("tAlta", v.alta).putInt("tMedia", v.media).putInt("tBaja", v.baja).apply()
+
+    /** También analizar chats individuales (no solo grupos). */
+    var includeChats: Boolean
+        get() = p.getBoolean("includeChats", false)
+        set(v) = p.edit().putBoolean("includeChats", v).apply()
+
+    var telegramToken: String
+        get() = p.getString("tgToken", "")!!
+        set(v) = p.edit().putString("tgToken", v.trim()).apply()
+
+    var telegramChatId: String
+        get() = p.getString("tgChat", "")!!
+        set(v) = p.edit().putString("tgChat", v.trim()).apply()
+
+    val telegramReady get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
+
+    /** Último mensaje recibido de WhatsApp (para saber si el radar está vivo). */
+    var lastSeenAt: Long
+        get() = p.getLong("lastSeenAt", 0)
+        set(v) = p.edit().putLong("lastSeenAt", v).apply()
+
+    /** Nombres de grupos vistos últimamente, para elegir cuáles excluir. */
+    fun rememberGroup(name: String) {
+        val set = p.getStringSet("groups", emptySet())!!
+        if (name in set) return
+        p.edit().putStringSet("groups", (set + name).toList().takeLast(400).toSet()).apply()
+    }
+    fun knownGroups(): List<String> = p.getStringSet("groups", emptySet())!!.sorted()
+}
