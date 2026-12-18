@@ -1,6 +1,6 @@
 {
- "version": 1,
- "note": "lista inicial + palabras de Iván (18/12)",
+ "version": 2,
+ "note": "lista de Iván 18/12",
  "keywords": {
   "ARCHIVE": [
    "dior homme",
@@ -33,7 +33,20 @@
    "moschino",
    "diesel",
    "miss sixty",
-   "kenzo"
+   "kenzo",
+   "dolce",
+   "dolce gabanna",
+   "dolce & gabbana",
+   "zanotti",
+   "zanoti",
+   "giuseppe zanotti",
+   "balmain",
+   "balenciaga",
+   "vetements",
+   "burberry",
+   "mcm",
+   "ricks",
+   "chrome hearts"
   ],
   "BRAND": [
    "jnco",
@@ -47,7 +60,6 @@
    "robins jeans",
    "robin jeans",
    "robin jean",
-   "robins",
    "avirex",
    "ed hardy",
    "affliction",
@@ -97,7 +109,30 @@
    "ona saez",
    "wanama",
    "47 street",
-   "ay not dead"
+   "ay not dead",
+   "ralph lauren",
+   "polo ralph lauren",
+   "red ape",
+   "raw blue",
+   "xtreme couture",
+   "mma elite",
+   "rock revival",
+   "unltd",
+   "metal mulisha",
+   "quicksilver",
+   "qiksilver",
+   "dc",
+   "globe",
+   "dvs",
+   "volcom",
+   "wu wear",
+   "wu-wear",
+   "polo pais",
+   "mps",
+   "jean robin",
+   "jeans robin",
+   "pantalon robin",
+   "audigier"
   ],
   "GARMENT_HOT": [
    "baggy",
@@ -112,7 +147,11 @@
    "trucker",
    "puffer",
    "track jacket",
-   "chupin no"
+   "chupin no",
+   "bootcut",
+   "campana",
+   "oxford",
+   "track"
   ],
   "GARMENT": [
    "jean",
@@ -142,7 +181,11 @@
    "rompeviento",
    "polar",
    "sweater",
-   "cardigan"
+   "cardigan",
+   "polo",
+   "chomba",
+   "prendas",
+   "prenda"
   ],
   "CONTEXT": [
    "de los 2000",
@@ -183,7 +226,35 @@
    "unico",
    "de coleccion",
    "bordado",
-   "estampado"
+   "estampado",
+   "robin",
+   "lauren",
+   "ralph",
+   "emperlado",
+   "emperlada",
+   "full diseno",
+   "diseno",
+   "disenador",
+   "costura",
+   "costuras",
+   "joey",
+   "billy",
+   "straight",
+   "rock",
+   "red tag",
+   "grail",
+   "surf",
+   "premium",
+   "chrome",
+   "jesse",
+   "pinkman",
+   "jesse pinkman",
+   "chief keef",
+   "shady",
+   "fox",
+   "wings",
+   "alas",
+   "robins"
   ],
   "INTENT": [
    "vendo",
@@ -218,7 +289,13 @@
    "dropcito",
    "actualizacion",
    "nuevo ingreso",
-   "ingreso"
+   "ingreso",
+   "dropsito",
+   "dropeando",
+   "al mas rapido",
+   "rapido",
+   "fast",
+   "certero"
   ],
   "QUANTITY": [
    "lote",
@@ -235,7 +312,8 @@
    "kilos",
    "x kilo",
    "surtido",
-   "stock"
+   "stock",
+   "lote y2k"
   ],
   "NEGATIVE": [
    "busco",
