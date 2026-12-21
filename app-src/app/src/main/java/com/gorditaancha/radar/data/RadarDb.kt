@@ -235,6 +235,17 @@ class RadarDb private constructor(private val ctx: Context) :
         return true
     }
 
+    /** Deshace un descarte: vuelve a "vista" y le saca el punto negativo a sus palabras y vendedor. */
+    fun undoDiscard(id: Long) {
+        val o = opportunity(id) ?: return
+        setStatus(id, "REVISADA")
+        if (o.feedback and 4 == 0) return
+        val keys = o.terms?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() }?.map { "t:$it" }.orEmpty() +
+            listOfNotNull(o.sender?.takeIf { it.isNotBlank() && it != o.group }?.let { "s:$it" })
+        keys.forEach { bumpTaste(it, 0, -1) }
+        writableDatabase.update("opportunities", ContentValues().apply { put("fb", o.feedback and 4.inv()) }, "id=?", arrayOf(id.toString()))
+    }
+
     fun tasteRows(): List<TasteRow> = readableDatabase.rawQuery(
         "SELECT k, likes, dislikes FROM taste WHERE likes>0 OR dislikes>0 ORDER BY (likes-dislikes) DESC, last DESC", null).use { c ->
         buildList { while (c.moveToNext()) add(TasteRow(c.getString(0), c.getInt(1), c.getInt(2))) }

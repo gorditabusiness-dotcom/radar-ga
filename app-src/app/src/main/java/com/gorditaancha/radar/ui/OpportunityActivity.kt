@@ -127,7 +127,7 @@ class OpportunityActivity : Activity() {
         })
         bottom.addView(Ui.row(this).apply {
             addView(half(if (o.status == "INTERESA") "✓ Me interesa" else "♡ Me interesa") { set(o, "INTERESA") })
-            addView(half("Descartar") { discard(o) })
+            addView(if (o.status == "DESCARTADA") half("↺ Deshacer") { undoDiscard(o) } else half("Descartar") { discard(o) })
             addView(half("Copiar", last = true) { copy(o) })
         })
 
@@ -167,8 +167,14 @@ class OpportunityActivity : Activity() {
     private fun discard(o: Opportunity) {
         RadarDb.get(this).setStatus(o.id, "DESCARTADA")
         com.gorditaancha.radar.service.Radar.learnFrom(this, o.id, 4)
-        Toast.makeText(this, "Descartada", Toast.LENGTH_SHORT).show()
-        backToList()
+        // Nos quedamos en la pantalla (marcada como descartada) para que puedas deshacer.
+        Toast.makeText(this, "Descartada. Volvé con la flecha o tocá Deshacer.", Toast.LENGTH_SHORT).show()
+        render()
+    }
+
+    private fun undoDiscard(o: Opportunity) {
+        RadarDb.get(this).undoDiscard(o.id)
+        render()
     }
 
     /** Vuelve siempre a la lista de oportunidades, aunque hayas entrado desde una alerta con la app cerrada. */

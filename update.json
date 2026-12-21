@@ -2,5 +2,5 @@
  "versionCode": 7,
  "versionName": "0.4.1",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Arreglado: descartar o volver desde una alerta ya no cierra la app."
+ "notes": "Arreglado: descartar ya no cierra nada. La oportunidad queda marcada y podés deshacer."
 }
