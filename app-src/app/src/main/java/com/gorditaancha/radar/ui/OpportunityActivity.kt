@@ -168,9 +168,18 @@ class OpportunityActivity : Activity() {
         RadarDb.get(this).setStatus(o.id, "DESCARTADA")
         com.gorditaancha.radar.service.Radar.learnFrom(this, o.id, 4)
         Toast.makeText(this, "Descartada", Toast.LENGTH_SHORT).show()
-        if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        finish()
+        backToList()
     }
+
+    /** Vuelve siempre a la lista de oportunidades, aunque hayas entrado desde una alerta con la app cerrada. */
+    private fun backToList() {
+        startActivity(Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        super.finish()
+    }
+
+    /** Flecha de volver o botón atrás: si no hay nada detrás, abre la lista en vez de cerrar la app. */
+    override fun finish() { if (isTaskRoot) backToList() else super.finish() }
 
     // ---------- hablarle al vendedor ----------
     private var pendingTalk: Opportunity? = null
