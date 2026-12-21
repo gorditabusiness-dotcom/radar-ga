@@ -11,8 +11,8 @@ android {
         applicationId = "com.gorditaancha.radar"
         minSdk = 26          // Android 8.0 o superior
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.4.1"
     }
 
     // Firma fija para que cada versión nueva se instale encima de la anterior

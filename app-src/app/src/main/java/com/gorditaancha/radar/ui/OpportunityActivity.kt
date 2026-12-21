@@ -127,7 +127,7 @@ class OpportunityActivity : Activity() {
         })
         bottom.addView(Ui.row(this).apply {
             addView(half(if (o.status == "INTERESA") "✓ Me interesa" else "♡ Me interesa") { set(o, "INTERESA") })
-            addView(half("Descartar") { discard(o) })
+            addView(if (o.status == "DESCARTADA") half("↺ Deshacer") { undoDiscard(o) } else half("Descartar") { discard(o) })
             addView(half("Copiar", last = true) { copy(o) })
         })
 
@@ -167,10 +167,25 @@ class OpportunityActivity : Activity() {
     private fun discard(o: Opportunity) {
         RadarDb.get(this).setStatus(o.id, "DESCARTADA")
         com.gorditaancha.radar.service.Radar.learnFrom(this, o.id, 4)
-        Toast.makeText(this, "Descartada", Toast.LENGTH_SHORT).show()
-        if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        finish()
+        // Nos quedamos en la pantalla (marcada como descartada) para que puedas deshacer.
+        Toast.makeText(this, "Descartada. Volvé con la flecha o tocá Deshacer.", Toast.LENGTH_SHORT).show()
+        render()
     }
+
+    private fun undoDiscard(o: Opportunity) {
+        RadarDb.get(this).undoDiscard(o.id)
+        render()
+    }
+
+    /** Vuelve siempre a la lista de oportunidades, aunque hayas entrado desde una alerta con la app cerrada. */
+    private fun backToList() {
+        startActivity(Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        super.finish()
+    }
+
+    /** Flecha de volver o botón atrás: si no hay nada detrás, abre la lista en vez de cerrar la app. */
+    override fun finish() { if (isTaskRoot) backToList() else super.finish() }
 
     // ---------- hablarle al vendedor ----------
     private var pendingTalk: Opportunity? = null

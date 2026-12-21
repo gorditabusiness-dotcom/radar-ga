@@ -1,6 +1,6 @@
 {
- "versionCode": 6,
- "versionName": "0.4.0",
+ "versionCode": 7,
+ "versionName": "0.4.1",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Botón Hablarle: abre el chat privado con el vendedor con el mensaje armado (lo mandás vos). Aprende de tus botones (Tus gustos). Arreglado el cierre al descartar."
+ "notes": "Arreglado: descartar ya no cierra nada. La oportunidad queda marcada y podés deshacer."
 }
