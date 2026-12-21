@@ -32,6 +32,8 @@ data class Opportunity(
     val terms: String? = null,
     /** Qué botones ya tocaste en esta oportunidad (para no contar dos veces). */
     val feedback: Int = 0,
+    /** Lo que el vendedor mandó después de un Spotter (ver FollowUps). */
+    val follow: String? = null,
 )
 
 data class TasteRow(val key: String, val likes: Int, val dislikes: Int)
@@ -49,7 +51,7 @@ data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val 
  * El resto de los mensajes de los grupos NO se guarda.
  */
 class RadarDb private constructor(private val ctx: Context) :
-    SQLiteOpenHelper(ctx, "radar.db", null, 5), SeenStore {
+    SQLiteOpenHelper(ctx, "radar.db", null, 6), SeenStore {
 
     companion object {
         @Volatile private var instance: RadarDb? = null
@@ -65,7 +67,7 @@ class RadarDb private constructor(private val ctx: Context) :
         db.execSQL("""CREATE TABLE opportunities(id INTEGER PRIMARY KEY AUTOINCREMENT,
             time INTEGER, grp TEXT, sender TEXT, text TEXT, score INTEGER, priority TEXT,
             detected TEXT, reasons TEXT, status TEXT DEFAULT 'NUEVA', alerted INTEGER, spotter INTEGER DEFAULT 0,
-            text_hash TEXT, also_in TEXT, photo TEXT, phone TEXT, terms TEXT, fb INTEGER DEFAULT 0)""")
+            text_hash TEXT, also_in TEXT, photo TEXT, phone TEXT, terms TEXT, fb INTEGER DEFAULT 0, follow TEXT)""")
         db.execSQL("CREATE TABLE kw_weight(term TEXT PRIMARY KEY, pts INTEGER)")
         db.execSQL("CREATE TABLE taste(k TEXT PRIMARY KEY, likes INTEGER DEFAULT 0, dislikes INTEGER DEFAULT 0, last INTEGER)")
         db.execSQL("CREATE INDEX opp_hash ON opportunities(text_hash)")
@@ -118,6 +120,10 @@ class RadarDb private constructor(private val ctx: Context) :
             db.execSQL("CREATE TABLE IF NOT EXISTS kw_weight(term TEXT PRIMARY KEY, pts INTEGER)")
             // limpiar alertas viejas que eran reacciones ("Reaccionó con ❌ a: ...")
             db.execSQL("DELETE FROM opportunities WHERE text LIKE 'Reaccion%' OR text LIKE 'Reacted%' OR text LIKE 'Ha reaccionado%'")
+        }
+        if (oldVersion < 6) {
+            // v0.5.1: mensajes que el vendedor manda después de un Spotter
+            db.execSQL("ALTER TABLE opportunities ADD COLUMN follow TEXT")
         }
     }
 
@@ -176,24 +182,45 @@ class RadarDb private constructor(private val ctx: Context) :
             in listOf("P:ALTA", "P:MEDIA", "P:BAJA") -> { conds += "spotter=0 AND status='NUEVA' AND priority=?"; args += filter.removePrefix("P:") }
             else -> { conds += "status=?"; args += filter }
         }
+        // en Spotter sube la de más puntaje; en el resto, la más nueva arriba
+        val order = if (filter == "SPOTTER" || filter == "P:SPOTTER") "score DESC, time DESC" else "time DESC"
         return readableDatabase.rawQuery(
-            "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter,also_in,photo,phone,terms,fb FROM opportunities " +
-                "WHERE ${conds.joinToString(" AND ")} ORDER BY time DESC LIMIT $limit",
+            "SELECT $COLS FROM opportunities " +
+                "WHERE ${conds.joinToString(" AND ")} ORDER BY $order LIMIT $limit",
             args.toTypedArray()).use { c ->
             buildList {
-                while (c.moveToNext()) add(Opportunity(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3),
-                    c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9),
-                    c.getInt(10) == 1, c.getInt(11) == 1, c.getString(12), c.getString(13), c.getString(14), c.getString(15), c.getInt(16)))
+                while (c.moveToNext()) add(read(c))
             }
         }
     }
 
     fun opportunity(id: Long): Opportunity? = readableDatabase.rawQuery(
-        "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter,also_in,photo,phone,terms,fb FROM opportunities WHERE id=?",
+        "SELECT $COLS FROM opportunities WHERE id=?",
         arrayOf(id.toString())).use { c ->
-        if (!c.moveToNext()) null else Opportunity(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3),
-            c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9),
-            c.getInt(10) == 1, c.getInt(11) == 1, c.getString(12), c.getString(13), c.getString(14), c.getString(15), c.getInt(16))
+        if (!c.moveToNext()) null else read(c)
+    }
+
+    private val COLS = "id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter,also_in,photo,phone,terms,fb,follow"
+
+    private fun read(c: android.database.Cursor) = Opportunity(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3),
+        c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9),
+        c.getInt(10) == 1, c.getInt(11) == 1, c.getString(12), c.getString(13), c.getString(14), c.getString(15), c.getInt(16),
+        c.getString(17))
+
+    /** El Spotter más reciente de ese vendedor en ese grupo (sin descartar), desde [since]. */
+    fun lastSpotterBy(group: String, sender: String, since: Long): Opportunity? = readableDatabase.rawQuery(
+        "SELECT id FROM opportunities WHERE spotter=1 AND grp=? AND sender=? AND status!='DESCARTADA' AND time>=? ORDER BY time DESC LIMIT 1",
+        arrayOf(group, sender, since.toString())).use { if (it.moveToNext()) opportunity(it.getLong(0)) else null }
+
+    /** Cuelga un mensaje de seguido de la tarjeta; si trae más puntaje, la tarjeta sube. */
+    fun addFollow(id: Long, time: Long, text: String, score: Int, terms: List<String>) {
+        val o = opportunity(id) ?: return
+        val allTerms = (o.terms?.split(',').orEmpty() + terms).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        writableDatabase.update("opportunities", ContentValues().apply {
+            put("follow", com.gorditaancha.radar.engine.FollowUps.add(o.follow, com.gorditaancha.radar.engine.FollowUp(time, text)))
+            if (score > o.score) put("score", score)
+            put("terms", allTerms.joinToString(","))
+        }, "id=?", arrayOf(id.toString()))
     }
 
     /** Huella del texto: igual para el mismo mensaje reenviado, aunque cambien emojis o espacios. */

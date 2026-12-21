@@ -50,12 +50,14 @@ class V04Test {
         assertTrue(up.reasons.any { it.startsWith("Tu ajuste") })
     }
 
-    @Test fun reaccionesYCrucesNoAvisan() {
+    @Test fun reaccionesYVendidosNoAvisan() {
         val det = Detector(DefaultKeywords.all())
         assertEquals(Priority.NINGUNA, det.analyze("Reaccionó con 👍 a: \"Vendo JNCO original talle 34\"").priority)
         assertEquals(Priority.NINGUNA, det.analyze("Reacted ❤️ to: \"Vendo JNCO original talle 34\"").priority)
         assertEquals(Priority.NINGUNA, det.analyze("❌ VENDIDO ❌ jean JNCO talle 34").priority)
-        assertEquals(Priority.NINGUNA, det.analyze("Baggy Evisu 🚫 ya no está").priority)
+        assertEquals(Priority.NINGUNA, det.analyze("Baggy Evisu vendida, gracias").priority)
+        // las cruces solas ya no excluyen: "❌ NO PERMUTO ❌" es una publicación real
+        assertTrue(det.analyze("❌ NO PERMUTO ❌ Vendo JNCO original talle 34").isOpportunity)
         assertTrue(det.analyze("Vendo JNCO original talle 34").isOpportunity)
     }
 }

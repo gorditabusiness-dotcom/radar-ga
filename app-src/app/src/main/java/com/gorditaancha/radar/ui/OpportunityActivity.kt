@@ -69,6 +69,28 @@ class OpportunityActivity : Activity() {
         })
         root.addView(msg)
 
+        // --- lo que mandó después (Spotter) ---
+        val follows = com.gorditaancha.radar.engine.FollowUps.parse(o.follow)
+        if (follows.isNotEmpty()) {
+            val c = Ui.card(this)
+            c.addView(Ui.label(this, "Después mandó (${follows.size})", color))
+            val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            follows.forEach { f ->
+                c.addView(Ui.row(this).apply {
+                    gravity = android.view.Gravity.TOP
+                    setPadding(0, Ui.dp(context, 10), 0, 0)
+                    addView(Ui.text(context, fmt.format(java.util.Date(f.time)), 11.5f, Ui.MUTED).apply {
+                        setPadding(0, Ui.dp(context, 2), Ui.dp(context, 10), 0)
+                    })
+                    addView(Ui.text(context, f.text, 15f, Ui.TEXT).apply {
+                        setTextIsSelectable(true); setLineSpacing(0f, 1.2f)
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                })
+            }
+            root.addView(c)
+        }
+
         // --- reenviado a otros grupos ---
         val also = o.alsoIn?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
         if (also.isNotEmpty()) {

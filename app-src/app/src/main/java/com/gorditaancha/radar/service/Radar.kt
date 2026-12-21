@@ -12,6 +12,7 @@ import com.gorditaancha.radar.engine.DedupResult
 import com.gorditaancha.radar.engine.Deduper
 import com.gorditaancha.radar.engine.Detector
 import com.gorditaancha.radar.engine.Discovery
+import com.gorditaancha.radar.engine.FollowUps
 import com.gorditaancha.radar.engine.Priority
 import com.gorditaancha.radar.engine.Text
 import java.util.concurrent.ConcurrentHashMap
@@ -81,6 +82,18 @@ object Radar {
         } catch (e: Exception) { Log.w(TAG, "discovery", e) }
 
         val hasImage = m.imageUri != null || m.picture != null
+
+        // Mensajes de seguido: lo que el vendedor manda después de un Spotter se cuelga de esa tarjeta
+        if (m.sender != null && !Detector.isReaction(m.text)) {
+            val sp = db.lastSpotterBy(m.group, m.sender, m.time - 6 * 3_600_000L)
+            if (sp != null && FollowUps.belongs(sp.time, sp.text, sp.follow, m.time, m.text)) {
+                db.addFollow(sp.id, m.time, m.text, a.score, a.terms())
+                if (hasImage && sp.photo == null) Photos.save(ctx, m.imageUri, m.picture)?.let { db.setPhoto(sp.id, it) }
+                Log.i(TAG, "mensaje de seguido colgado del spotter ${sp.id}")
+                return
+            }
+        }
+
         if (!a.isOpportunity) {
             // foto suelta: la guardamos por si el texto de venta llega después
             if (hasImage) Photos.save(ctx, m.imageUri, m.picture)?.let { Photos.remember(m.group, m.sender, it, m.time) }

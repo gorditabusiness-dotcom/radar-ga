@@ -338,10 +338,30 @@ class MainActivity : Activity() {
             })
         }
         c.addView(textRow)
+        // lo que el vendedor mandó después (Spotter): vista previa de las últimas 3 líneas
+        val follows = com.gorditaancha.radar.engine.FollowUps.parse(o.follow)
+        if (follows.isNotEmpty()) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Ui.rounded(Ui.SURFACE_2, Ui.dpf(context, 12f), Ui.alpha(color, 0.3f), 1)
+                setPadding(Ui.dp(context, 10), Ui.dp(context, 8), Ui.dp(context, 10), Ui.dp(context, 8))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { bottomMargin = Ui.dp(context, 10) }
+            }
+            if (follows.size > 3) box.addView(Ui.text(this, "+${follows.size - 3} mensajes antes", 11f, Ui.MUTED))
+            follows.takeLast(3).forEach { f ->
+                box.addView(Ui.text(this, "↳ " + f.text.replace('\n', ' '), 13f, Ui.TEXT).apply {
+                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END; alpha = 0.85f
+                    setPadding(0, Ui.dp(context, 3), 0, Ui.dp(context, 3))
+                })
+            }
+            c.addView(box)
+        }
         val tags = FlowLayout(this)
         o.detected.split(" + ").filter { it.isNotBlank() }.forEach { tags.addView(Ui.chip(this, it, Ui.CHROME, size = 10f)) }
         val also = o.alsoIn?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
         if (also.isNotEmpty()) tags.addView(Ui.chip(this, "↻ +${also.size} grupos", Ui.MUTED, size = 10f))
+        if (follows.isNotEmpty()) tags.addView(Ui.chip(this, "↳ ${follows.size} más", Ui.GOLD, size = 10f))
         if (o.status != "NUEVA") tags.addView(Ui.chip(this, Ui.statusLabel(o.status), Ui.statusColor(o.status), size = 10f))
         c.addView(tags)
         outer.addView(c)
