@@ -1,6 +1,6 @@
 {
- "versionCode": 5,
- "versionName": "0.3.2",
+ "versionCode": 6,
+ "versionName": "0.4.0",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Diseño nuevo, Spotter con sonido propio, aviso si el radar queda ciego, una sola alerta para mensajes reenviados a varios grupos y fotos (experimental)."
+ "notes": "Botón Hablarle: abre el chat privado con el vendedor con el mensaje armado (lo mandás vos). Aprende de tus botones (Tus gustos). Arreglado el cierre al descartar."
 }

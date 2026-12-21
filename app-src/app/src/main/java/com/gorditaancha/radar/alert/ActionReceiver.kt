@@ -19,8 +19,8 @@ class ActionReceiver : BroadcastReceiver() {
         if (id <= 0) return
         val db = RadarDb.get(ctx)
         when (intent.action) {
-            INTERESA -> { db.setStatus(id, "INTERESA"); Toast.makeText(ctx, "Guardada en Me interesa ✓", Toast.LENGTH_SHORT).show() }
-            DESCARTAR -> db.setStatus(id, "DESCARTADA")
+            INTERESA -> { db.setStatus(id, "INTERESA"); com.gorditaancha.radar.service.Radar.learnFrom(ctx, id, 1); Toast.makeText(ctx, "Guardada en Me interesa ✓", Toast.LENGTH_SHORT).show() }
+            DESCARTAR -> { db.setStatus(id, "DESCARTADA"); com.gorditaancha.radar.service.Radar.learnFrom(ctx, id, 4) }
         }
         Alerts.cancel(ctx, id)
     }

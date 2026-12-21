@@ -14,7 +14,12 @@ data class Analysis(
     val price: String?,
     /** Coincidió con una palabra de Spotter: va siempre como ALTA y con su sonido propio. */
     val spotter: Boolean = false,
+    /** Pasó la "puerta de entrada" (marca, o prenda + señal de venta) y no tiene exclusiones. */
+    val relevant: Boolean = false,
 ) {
+    /** Palabras clave que coincidieron (sin exclusiones), para aprender de tus gustos. */
+    fun terms(): List<String> = matches.filter { it.category != Category.NEGATIVE }.map { it.term }.distinct()
+
     val isOpportunity get() = priority != Priority.NINGUNA
 
     /** "JNCO + Baggy + Liquido": lo que se muestra como "Detectado". */
@@ -138,14 +143,24 @@ class Detector(keywords: List<Keyword>, private val thresholds: Thresholds = Thr
         val hasSignal = n(Category.INTENT) + n(Category.CONTEXT) + n(Category.QUANTITY) > 0
         val relevant = n(Category.NEGATIVE) == 0 && (hasBrand || (hasGarment && hasSignal))
 
-        val priority = when {
-            !relevant -> Priority.NINGUNA
-            hasSpotter -> Priority.ALTA
-            score >= thresholds.alta -> Priority.ALTA
-            score >= thresholds.media -> Priority.MEDIA
-            score >= thresholds.baja -> Priority.BAJA
-            else -> Priority.NINGUNA
-        }
-        return Analysis(score, priority, dedupMatches, reasons, price, spotter = hasSpotter && relevant)
+        return Analysis(score, priorityFor(score, relevant, hasSpotter), dedupMatches, reasons, price,
+            spotter = hasSpotter && relevant, relevant = relevant)
+    }
+
+    private fun priorityFor(score: Int, relevant: Boolean, spotter: Boolean) = when {
+        !relevant -> Priority.NINGUNA
+        spotter -> Priority.ALTA
+        score >= thresholds.alta -> Priority.ALTA
+        score >= thresholds.media -> Priority.MEDIA
+        score >= thresholds.baja -> Priority.BAJA
+        else -> Priority.NINGUNA
+    }
+
+    /** Suma (o resta) los puntos de tus gustos y recalcula la prioridad. No convierte en oportunidad algo irrelevante. */
+    fun withBonus(a: Analysis, bonus: Int, reason: String?): Analysis {
+        if (bonus == 0 || !a.relevant) return a
+        val score = a.score + bonus
+        return a.copy(score = score, priority = priorityFor(score, a.relevant, a.spotter),
+            reasons = a.reasons + listOfNotNull(reason))
     }
 }
