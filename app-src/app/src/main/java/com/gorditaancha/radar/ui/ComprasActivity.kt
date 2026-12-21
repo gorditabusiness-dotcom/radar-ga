@@ -56,7 +56,13 @@ class ComprasActivity : Activity() {
             })
         })
 
-        root.addView(Ui.wideButton(this, "🧮 Calculadora", primary = true) { startActivity(Intent(this, CalcActivity::class.java)) })
+        root.addView(Ui.row(this).apply {
+            addView(Ui.button(context, "🧮 Calculadora", primary = true) { startActivity(Intent(context, CalcActivity::class.java)) }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 52), 1f).apply { rightMargin = Ui.dp(context, 8) } })
+            addView(Ui.button(context, "📦 Calcular lote", primary = true) {
+                startActivity(Intent(context, CalcActivity::class.java).putExtra("lote", true)) }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 52), 1f) })
+        })
         root.addView(Ui.row(this).apply {
             addView(Ui.button(context, "＋ Paquete") { newPackage() })
             addView(Ui.button(context, "Pasantes") { startActivity(Intent(context, PasantesActivity::class.java)) })

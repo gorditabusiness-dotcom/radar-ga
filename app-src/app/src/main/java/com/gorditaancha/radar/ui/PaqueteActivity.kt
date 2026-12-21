@@ -38,7 +38,12 @@ class PaqueteActivity : Activity() {
         // --- prendas ---
         root.addView(Ui.sectionTitle(this, "Prendas"))
         list = Ui.column(this, 0); root.addView(list)
-        root.addView(Ui.wideButton(this, "＋ Agregar prenda", primary = true) { editPrenda(null) })
+        root.addView(Ui.row(this).apply {
+            addView(Ui.button(context, "＋ Agregar prenda", primary = true) { editPrenda(null) }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 50), 1f).apply { rightMargin = Ui.dp(context, 8) } })
+            addView(Ui.button(context, "📦 Agregar lote") { addLote() }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 50), 1f) })
+        })
         root.addView(Ui.spacer(this, 8))
 
         // --- datos del paquete ---
@@ -191,6 +196,35 @@ class PaqueteActivity : Activity() {
                 4 -> { db.deletePrenda(pr.id); refresh() }
             }
         }.show()
+    }
+
+    /** Lote: cantidad + precio total (o de cada una) -> carga todas las prendas de una. */
+    private fun addLote() {
+        val descr = Ui.input(this, "", "Qué es (ej. Polos Ralph Lauren)")
+        val qty: EditText = ComprasUi.num(this, null, "cantidad")
+        val bs: EditText = ComprasUi.num(this, null, "precio total del lote (Bs)")
+        val venta: EditText = ComprasUi.num(this, null, "las vendo a ($ cada una)")
+        var porUnidad = false
+        val mode = FlowLayout(this)
+        fun renderMode() {
+            mode.removeAllViews()
+            mode.addView(Ui.filterChip(this, "Total del lote", !porUnidad) { porUnidad = false; bs.hint = "precio total del lote (Bs)"; renderMode() })
+            mode.addView(Ui.filterChip(this, "Cada una", porUnidad) { porUnidad = true; bs.hint = "precio de cada una (Bs)"; renderMode() })
+        }
+        renderMode()
+        AlertDialog.Builder(this).setTitle("Agregar lote")
+            .setView(Ui.column(this, 20).apply { addView(descr); addView(qty); addView(bs); addView(mode); addView(Ui.spacer(context, 8)); addView(venta) })
+            .setPositiveButton("Agregar") { _, _ ->
+                val q = (qty.value() ?: 0.0).toInt(); val b = bs.value() ?: 0.0
+                if (q <= 0 || b <= 0) return@setPositiveButton
+                val each = if (porUnidad) b else b / q
+                val d = descr.text.toString().trim().ifEmpty { "Prenda" }
+                repeat(q) { i ->
+                    db.savePrenda(Prenda(0, paq.id, System.currentTimeMillis() + i, "$d (${i + 1}/$q)", each, venta.value() ?: 0.0,
+                        "COMPRADA", null, null, null, null))
+                }
+                refresh()
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun editPrenda(pr: Prenda?) {

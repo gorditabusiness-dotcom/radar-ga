@@ -46,6 +46,21 @@ class CalcActivity : Activity() {
     private lateinit var manual: EditText
     private lateinit var maxVenta: EditText
 
+    /** Modo lote: cantidad + precio total, sin cargar prenda por prenda. */
+    private var loteMode = false
+    private var lotePorUnidad = false
+    private lateinit var modeRow: FlowLayout
+    private lateinit var addBtn: View
+    private lateinit var loteBox: LinearLayout
+    private lateinit var loteDescr: EditText
+    private lateinit var loteQty: EditText
+    private lateinit var loteBs: EditText
+    private lateinit var loteVenta: EditText
+    private lateinit var loteOut: TextView
+    private lateinit var lotePriceLbl: TextView
+
+    private class Item(val descr: String, val bs: Double, val venta: Double)
+
     private var rate = 0.0065
     private var pasante: Pasante? = null
     private var manualEnBs = true
@@ -66,9 +81,14 @@ class CalcActivity : Activity() {
 
         // ① prendas
         root.addView(step("1", "¿Qué compraste?", "Una fila por prenda. Escribí el precio en Bs."))
+        loteMode = intent.getBooleanExtra("lote", false)
+        modeRow = FlowLayout(this).apply { setPadding(0, 0, 0, Ui.dp(context, 10)) }
+        root.addView(modeRow)
         rowsBox = Ui.column(this, 0); root.addView(rowsBox)
-        addRow(intent.getDoubleExtra("bs", 0.0).takeIf { it > 0 }, intent.getStringExtra("descr")?.let { shortDescr(it) }, animate = false)
-        root.addView(addButton())
+        addRow(intent.getDoubleExtra("bs", 0.0).takeIf { it > 0 && !loteMode }, intent.getStringExtra("descr")?.let { shortDescr(it) }, animate = false)
+        addBtn = addButton(); root.addView(addBtn)
+        root.addView(loteCard())
+        renderMode()
 
         // ② envío
         root.addView(step("2", "¿Cómo viaja?", "Guía, pasante y envío se reparten entre las prendas."))
@@ -184,6 +204,63 @@ class CalcActivity : Activity() {
         Ui.clickable(this, Ui.dpf(context, 16f)) { addRow() }
     }
 
+    // ---------- modo lote ----------
+    private fun renderMode() {
+        modeRow.removeAllViews()
+        modeRow.addView(Ui.filterChip(this, "👕 Prenda por prenda", !loteMode) { loteMode = false; renderMode(); update() })
+        modeRow.addView(Ui.filterChip(this, "📦 Lote", loteMode) { loteMode = true; renderMode(); update(); loteQty.requestFocus() })
+        rowsBox.visibility = if (loteMode) View.GONE else View.VISIBLE
+        addBtn.visibility = rowsBox.visibility
+        loteBox.visibility = if (loteMode) View.VISIBLE else View.GONE
+        if (loteMode) { loteBox.alpha = 0f; loteBox.animate().alpha(1f).setDuration(180).start() }
+    }
+
+    private fun loteCard(): View {
+        loteBox = Ui.card(this, 16)
+        loteDescr = Ui.input(this, intent.getStringExtra("descr")?.let { shortDescr(it) } ?: "", "Qué es (ej. Polos Ralph Lauren)")
+        loteQty = ComprasUi.num(this, null, "6").apply { textSize = 22f; typeface = Ui.spartan(context, 700) }
+        loteBs = ComprasUi.num(this, intent.getDoubleExtra("bs", 0.0).takeIf { it > 0 }, "Bs").apply { textSize = 22f; typeface = Ui.spartan(context, 700) }
+        loteVenta = ComprasUi.num(this, null, "$ cada una").apply { textSize = 18f }
+        lotePriceLbl = Ui.label(this, "Precio total (Bs)").apply { setPadding(Ui.dp(context, 4), 0, 0, Ui.dp(context, 6)) }
+        val priceMode = FlowLayout(this)
+        fun renderPriceMode() {
+            priceMode.removeAllViews()
+            priceMode.addView(Ui.filterChip(this, "Total del lote", !lotePorUnidad) { lotePorUnidad = false; renderPriceMode(); update() })
+            priceMode.addView(Ui.filterChip(this, "Cada una", lotePorUnidad) { lotePorUnidad = true; renderPriceMode(); update() })
+            lotePriceLbl.text = if (lotePorUnidad) "PRECIO DE CADA UNA (BS)" else "PRECIO TOTAL DEL LOTE (BS)"
+        }
+        loteBox.addView(loteDescr)
+        loteBox.addView(ComprasUi.pair(this,
+            ComprasUi.field(this, "Cantidad", loteQty, 1f),
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1.6f)
+                addView(lotePriceLbl); addView(loteBs)
+            }))
+        loteBox.addView(priceMode); renderPriceMode()
+        loteBox.addView(Ui.spacer(this, 6))
+        loteBox.addView(ComprasUi.field(this, "Las vendo a ($ cada una)", loteVenta))
+        loteOut = Ui.text(this, "", 15f, Ui.TEXT).apply { typeface = Ui.spartan(context, 600); setLineSpacing(0f, 1.25f) }
+        loteBox.addView(loteOut)
+        ComprasUi.onChange(loteQty, loteBs, loteVenta) { update() }
+        return loteBox
+    }
+
+    /** Lo que se calcula: las filas, o el lote repartido en partes iguales. */
+    private fun items(): List<Item> {
+        if (loteMode) {
+            val q = (loteQty.value() ?: 0.0).toInt()
+            val bs = loteBs.value() ?: 0.0
+            if (q <= 0 || bs <= 0) return emptyList()
+            val each = if (lotePorUnidad) bs else bs / q
+            val d = loteDescr.text.toString().trim()
+            return List(q) { Item(if (d.isEmpty()) "Prenda ${it + 1}" else "$d (${it + 1}/$q)", each, loteVenta.value() ?: 0.0) }
+        }
+        return rows.mapIndexedNotNull { i, r ->
+            val bs = r.bs.value() ?: 0.0
+            if (bs <= 0) null else Item(r.descr.text.toString().trim().ifEmpty { "Prenda ${i + 1}" }, bs, r.venta.value() ?: 0.0)
+        }
+    }
+
     // ---------- ② envío (resumido; se abre al tocar) ----------
     private fun shipCard(pasantes: List<Pasante>): View {
         val c = Ui.card(this, 16)
@@ -234,7 +311,7 @@ class CalcActivity : Activity() {
     }
 
     // ---------- cuentas ----------
-    private fun n() = rows.count { (it.bs.value() ?: 0.0) > 0 }.coerceAtLeast(1)
+    private fun n() = items().size.coerceAtLeast(1)
 
     private fun base(n: Int): CalcInput {
         val p = pasante
@@ -260,14 +337,12 @@ class CalcActivity : Activity() {
         // ① cada fila
         var total = 0.0; var ganancia = 0.0; var conVenta = 0; var costoConVenta = 0.0; var ventaTotal = 0.0
         val keep = 1 - prefs.comisionPct / 100
-        rows.forEach { r ->
+        if (!loteMode) rows.forEach { r ->
             val bs = r.bs.value() ?: 0.0
             if (bs <= 0) { r.ars.text = ""; r.out.text = ""; return@forEach }
             val res = Profit.calc(b.copy(bs = bs, venta = r.venta.value() ?: 0.0), emptyList())
-            total += res.costoArs
             r.ars.text = "= ${Profit.ars(res.prendaArs)}"
             if ((r.venta.value() ?: 0.0) > 0) {
-                conVenta++; ganancia += res.ganancia; costoConVenta += res.costoArs; ventaTotal += r.venta.value()!!
                 r.out.text = "Te sale ${Profit.ars(res.costoArs)} · ${if (res.ganancia >= 0) "ganás" else "perdés"} ${Profit.ars(Math.abs(res.ganancia))} (${res.margenPct}%)"
                 r.out.setTextColor(if (res.ganancia >= 0) Ui.GREEN else Ui.RED)
             } else {
@@ -275,10 +350,27 @@ class CalcActivity : Activity() {
                 r.out.setTextColor(Ui.TEXT)
             }
         }
+        val its = items()
+        its.forEach { it2 ->
+            val res = Profit.calc(b.copy(bs = it2.bs, venta = it2.venta), emptyList())
+            total += res.costoArs
+            if (it2.venta > 0) { conVenta++; ganancia += res.ganancia; costoConVenta += res.costoArs; ventaTotal += it2.venta }
+        }
+        if (loteMode) {
+            if (its.isEmpty()) { loteOut.text = "Poné la cantidad y el precio y te digo cuánto te sale cada una."; loteOut.setTextColor(Ui.MUTED) }
+            else {
+                val one = Profit.calc(b.copy(bs = its[0].bs, venta = its[0].venta), emptyList())
+                val head = "Cada una: ${Profit.bs(its[0].bs)} = ${Profit.ars(one.prendaArs)} · con envío te sale ${Profit.ars(one.costoArs)}"
+                loteOut.text = if (its[0].venta > 0)
+                    "$head\nGanás ${Profit.ars(one.ganancia)} por prenda (${one.margenPct}%) · ${Profit.ars(one.ganancia * its.size)} el lote"
+                else "$head\nPara no perder, vendé cada una a más de ${Profit.ars(one.piso)}"
+                loteOut.setTextColor(if (its[0].venta > 0 && one.ganancia < 0) Ui.RED else Ui.TEXT)
+            }
+        }
         // sin prendas cargadas, igual se ve lo que cuesta el envío
         if (total == 0.0) total = Profit.calc(b, emptyList()).compartidoArs
         Ui.countMoney(heroTotal, total) { Profit.ars(it) }
-        heroSub.text = "${rows.count { (it.bs.value() ?: 0.0) > 0 }} prendas · ${Profit.oneBs(rate)} · cambio ${Profit.rate(rate)}"
+        heroSub.text = "${its.size} prendas · ${Profit.oneBs(rate)} · cambio ${Profit.rate(rate)}"
 
         // ③ resultado
         resultBox.removeAllViews()
@@ -345,7 +437,7 @@ class CalcActivity : Activity() {
         val v = maxVenta.value() ?: 0.0
         if (v <= 0) { maxOut.text = ""; return }
         // como si fuera una prenda más en el paquete
-        val max = Profit.maxBs(base(rows.count { (it.bs.value() ?: 0.0) > 0 } + 1).copy(venta = v), objetivo.toDouble())
+        val max = Profit.maxBs(base(items().size + 1).copy(venta = v), objetivo.toDouble())
         maxOut.setTextColor(if (max > 0) Ui.GREEN else Ui.RED)
         maxOut.text = if (max > 0) "Pagá hasta ${Profit.bs(Math.floor(max))}" else "A ese precio no llegás a +$objetivo%"
     }
@@ -361,8 +453,8 @@ class CalcActivity : Activity() {
 
     // ---------- guardar ----------
     private fun save() {
-        val filled = rows.filter { (it.bs.value() ?: 0.0) > 0 }
-        if (filled.isEmpty()) { Toast.makeText(this, "Cargá al menos una prenda con su precio en Bs", Toast.LENGTH_SHORT).show(); return }
+        val filled = items()
+        if (filled.isEmpty()) { Toast.makeText(this, if (loteMode) "Poné la cantidad y el precio del lote" else "Cargá al menos una prenda con su precio en Bs", Toast.LENGTH_SHORT).show(); return }
         val b = base(filled.size)
         val abiertos = db.paquetes().filter { it.status == "ARMANDO" }
         val names = listOf("＋ Paquete nuevo") + abiertos.map { "${it.label}  ·  ${db.prendas(it.id).size} prendas" }
@@ -371,8 +463,7 @@ class CalcActivity : Activity() {
                 "Paquete " + java.text.SimpleDateFormat("dd/MM", java.util.Locale.getDefault()).format(java.util.Date()),
                 pasante?.id, "", b.guiaBs, if (pasante == null) b.pasante.takeIf { it > 0 } else null, b.envioArs, rate, "ARMANDO", ""))
             filled.forEachIndexed { i, r ->
-                db.savePrenda(Prenda(0, paqId, System.currentTimeMillis() + i, r.descr.text.toString().trim().ifEmpty { "Prenda ${i + 1}" },
-                    r.bs.value() ?: 0.0, r.venta.value() ?: 0.0, "COMPRADA", null, null,
+                db.savePrenda(Prenda(0, paqId, System.currentTimeMillis() + i, r.descr, r.bs, r.venta, "COMPRADA", null, null,
                     intent.getStringExtra("vendedor"), intent.getStringExtra("grupo")))
             }
             Toast.makeText(this, "✓ ${filled.size} prendas guardadas", Toast.LENGTH_SHORT).show()

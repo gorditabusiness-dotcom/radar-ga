@@ -1,6 +1,6 @@
 {
- "versionCode": 12,
- "versionName": "0.7.1",
+ "versionCode": 13,
+ "versionName": "0.7.2",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Ahora es Spotter Pilchero: logo y nombre nuevos. Drops con alarma, calculadora en 3 pasos, botones animados y arreglo del cartel \"no responde\"."
+ "notes": "Calcular lote: cantidad + precio total y te dice cuánto te sale y cuánto ganás por prenda. Más: Spotter Pilchero, drops con alarma, calculadora en 3 pasos."
 }
