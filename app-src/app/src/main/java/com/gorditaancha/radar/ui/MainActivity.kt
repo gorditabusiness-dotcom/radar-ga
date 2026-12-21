@@ -151,10 +151,24 @@ class MainActivity : Activity() {
     // ---------- encabezado ----------
     private fun header(): View = Ui.row(this).apply {
         setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 16))
+        // logo redondo con aro dorado
+        addView(android.widget.ImageView(context).apply {
+            setImageResource(com.gorditaancha.radar.R.drawable.logo_avatar)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            val sz = Ui.dp(context, 48)
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = Ui.dp(context, 12) }
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+            }
+            foreground = Ui.rounded(android.graphics.Color.TRANSPARENT, 999f, Ui.GOLD, Ui.dp(context, 2))
+            Ui.popIn(this)
+        })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(Ui.chromeText(context, "RADAR", 30f).apply { letterSpacing = 0.14f; shimmer = true })
-            addView(Ui.label(context, "Gordita Ancha", Ui.GOLD, 9f).apply {
+            addView(Ui.chromeText(context, "SPOTTER", 26f).apply { letterSpacing = 0.12f; shimmer = true })
+            addView(Ui.label(context, "PILCHERO", Ui.GOLD, 10f).apply {
+                letterSpacing = 0.5f
                 setPadding(Ui.dp(context, 2), Ui.dp(context, 2), 0, 0)
             })
         })

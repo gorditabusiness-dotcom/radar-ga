@@ -42,7 +42,7 @@ object Alerts {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(ctx, CH_BAJA)
             .setSmallIcon(R.drawable.ic_radar)
-            .setContentTitle("Radar GA: hay una versión nueva ($version)")
+            .setContentTitle("Spotter Pilchero: hay una versión nueva ($version)")
             .setContentText(notes.ifBlank { "Abrí la app y tocá Actualizar." })
             .setContentIntent(open).setAutoCancel(true).build()
         try { ctx.getSystemService(NotificationManager::class.java).notify(7, n) } catch (e: SecurityException) {}

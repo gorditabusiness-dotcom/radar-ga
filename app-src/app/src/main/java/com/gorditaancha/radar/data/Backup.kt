@@ -41,7 +41,7 @@ object Backup {
     /** Devuelve un resumen de lo importado. Tira excepción si el archivo no es de Radar GA. */
     fun import(ctx: Context, json: String): String {
         val j = JSONObject(json)
-        require(j.optString("app") == "radar-ga") { "Ese archivo no es una copia de Radar GA." }
+        require(j.optString("app") == "radar-ga") { "Ese archivo no es una copia de Spotter Pilchero." }
         val db = RadarDb.get(ctx)
         val prefs = Prefs(ctx)
         var words = 0

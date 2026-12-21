@@ -39,7 +39,7 @@ class UpdateActivity : Activity() {
         root.addView(Ui.text(this, "\nVersión ${upd.versionName}\n${upd.notes}", 13f, Ui.MUTED), 1)
 
         if (!packageManager.canRequestPackageInstalls()) {
-            status.text = "Android necesita que permitas a Radar GA instalar actualizaciones. " +
+            status.text = "Android necesita que permitas a Spotter Pilchero instalar actualizaciones. " +
                 "Activá \"Permitir de esta fuente\", volvé atrás y tocá Actualizar de nuevo."
             root.addView(Ui.button(this, "Abrir permiso", true) {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))

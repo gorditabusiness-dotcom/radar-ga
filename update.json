@@ -1,6 +1,6 @@
 {
- "versionCode": 11,
- "versionName": "0.7.0",
+ "versionCode": 12,
+ "versionName": "0.7.1",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Drops con alarma y aviso de grupo dropeando, calculadora nueva en 3 pasos, botones animados y arreglo del cartel \"no responde\"."
+ "notes": "Ahora es Spotter Pilchero: logo y nombre nuevos. Drops con alarma, calculadora en 3 pasos, botones animados y arreglo del cartel \"no responde\"."
 }
