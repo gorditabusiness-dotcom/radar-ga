@@ -107,6 +107,7 @@ class MainActivity : Activity() {
         root.addView(statusBar(prefs, counts.values.sum()))
         root.addView(unseenTiles(counts))
         root.addView(actions(db))
+        dropsStrip(db)?.let { root.addView(it) }
 
         // --- oportunidades ---
         val nSpot = db.countSpotter()
@@ -158,7 +159,39 @@ class MainActivity : Activity() {
             })
         })
         addView(Ui.grow(context))
+        addView(Ui.iconButton(context, "⌕", 18f) { tryMessage() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).rightMargin = Ui.dp(context, 8) })
         addView(Ui.iconButton(context, "⚙", 18f) { startActivity(Intent(context, SettingsActivity::class.java)) })
+    }
+
+    // ---------- drops que vienen ----------
+    private fun dropsStrip(db: RadarDb): View? {
+        val now = System.currentTimeMillis()
+        val live = com.gorditaancha.radar.service.Drops.live.filter { it.value > now - 30 * 60_000L }.keys
+        val next = db.drops(now - 30 * 60_000L, now + 36 * 3_600_000L).take(3)
+        if (live.isEmpty() && next.isEmpty()) return null
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(context, 14), Ui.dp(context, 12), Ui.dp(context, 14), Ui.dp(context, 12))
+            background = Ui.gradient(intArrayOf(Ui.alpha(Ui.ORANGE, 0.22f), Ui.SURFACE), Ui.dpf(context, 16f))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = Ui.dp(context, 8) }
+        }
+        col.addView(Ui.label(this, "🔥 Drops", Ui.ORANGE))
+        live.forEach { g -> col.addView(Ui.row(this).apply {
+            setPadding(0, Ui.dp(context, 8), 0, 0)
+            addView(Ui.text(context, g, 14f, Ui.TEXT, true).apply { maxLines = 1; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            val ch = Ui.chip(context, "DROPEANDO", Ui.ORANGE, filled = true); addView(ch); Ui.pulse(ch)
+        }) }
+        next.forEach { d -> col.addView(Ui.row(this).apply {
+            setPadding(0, Ui.dp(context, 8), 0, 0)
+            addView(Ui.text(context, (if (d.remind >= 0) "⏰ " else "") + d.group, 14f, Ui.TEXT, true).apply {
+                maxLines = 1; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            addView(Ui.text(context, com.gorditaancha.radar.service.Drops.whenLabel(d, now) + " · " +
+                com.gorditaancha.radar.service.Drops.countdown(d.at, now), 12.5f, Ui.MUTED))
+        }) }
+        Ui.clickable(col, Ui.dpf(this, 16f)) { startActivity(Intent(this, DropsActivity::class.java)) }
+        return col
     }
 
     // ---------- barra de estado ----------
@@ -271,7 +304,7 @@ class MainActivity : Activity() {
                 typeface = Ui.spartan(context, 600); gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, Ui.dp(context, 4), 0, 0)
             })
-            if (badge > 0) addView(Ui.chip(context, "$badge nuevas", Ui.GOLD, filled = true, size = 9.5f).apply {
+            if (badge > 0) addView(Ui.chip(context, "$badge " + (if (lbl == "Drops") "próx." else "nuevas"), Ui.GOLD, filled = true, size = 9.5f).apply {
                 (layoutParams ?: LinearLayout.LayoutParams(-2, -2)).let { lp -> layoutParams = lp }
                 setPadding(Ui.dp(context, 7), Ui.dp(context, 1), Ui.dp(context, 7), Ui.dp(context, 1))
             })
@@ -280,7 +313,8 @@ class MainActivity : Activity() {
         row.addView(tile("◎", "Palabras", 0) { startActivity(Intent(this, KeywordsActivity::class.java)) })
         row.addView(tile("✦", "Marcas", nSug) { startActivity(Intent(this, SuggestionsActivity::class.java)) })
         row.addView(tile("♡", "Gustos", 0) { startActivity(Intent(this, TasteActivity::class.java)) })
-        row.addView(tile("⌕", "Probar", 0, last = true) { tryMessage() })
+        val nDrops = db.drops(System.currentTimeMillis(), System.currentTimeMillis() + 7 * 86_400_000L).size
+        row.addView(tile("🔥", "Drops", nDrops, last = true) { startActivity(Intent(this, DropsActivity::class.java)) })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(row) }
         // acceso al panel de compras
         val cdb = com.gorditaancha.radar.data.ComprasDb.get(this)

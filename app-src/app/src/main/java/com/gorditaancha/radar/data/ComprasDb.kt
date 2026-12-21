@@ -56,6 +56,8 @@ class ComprasDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "compr
         }
     }
 
+    override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE pasantes(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, en_bs INTEGER,
             p1 REAL, p2 REAL, p3 REAL, p4 REAL, n2 INTEGER, n3 INTEGER)""")

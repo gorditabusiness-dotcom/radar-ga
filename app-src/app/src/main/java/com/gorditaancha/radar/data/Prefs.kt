@@ -58,6 +58,14 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putLong("wdAt", v).apply()
 
     /** Cuántos mensajes de WhatsApp leyó hoy el radar (para el tablero). */
+    /** Una sola escritura: última vez que vio un mensaje + cuántos leyó hoy. */
+    fun flushSeen(now: Long, reads: Int) {
+        val day = now / 86_400_000L
+        val same = p.getLong("readDay", -1) == day
+        p.edit().putLong("lastSeenAt", now).putLong("readDay", day)
+            .putInt("readToday", (if (same) p.getInt("readToday", 0) else 0) + reads).apply()
+    }
+
     fun countRead(now: Long = System.currentTimeMillis()) {
         val day = now / 86_400_000L
         val same = p.getLong("readDay", -1) == day
@@ -77,5 +85,15 @@ class Prefs(ctx: Context) {
         if (name in set) return
         p.edit().putStringSet("groups", (set + name).toList().takeLast(400).toSet()).apply()
     }
+    /** Aviso automático antes de cada drop con hora (minutos antes; -1 apagado). */
+    var dropRemind: Int
+        get() = p.getInt("dropRemind", 15)
+        set(v) = p.edit().putInt("dropRemind", v).apply()
+
+    /** Avisar cuando un grupo se pone a dropear (ráfaga de mensajes). */
+    var dropBurst: Boolean
+        get() = p.getBoolean("dropBurst", true)
+        set(v) = p.edit().putBoolean("dropBurst", v).apply()
+
     fun knownGroups(): List<String> = p.getStringSet("groups", emptySet())!!.sorted()
 }

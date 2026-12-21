@@ -83,5 +83,12 @@ object Photos {
         seenUris.entries.removeIf { !File(it.value).exists() }
     }
 
-    fun load(path: String?): Bitmap? = path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
+    /** Miniaturas ya abiertas: la lista no vuelve a leer el archivo cada vez que se redibuja. */
+    private val cache = object : android.util.LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    fun load(path: String?): Bitmap? = path?.let { p ->
+        cache.get(p) ?: runCatching { BitmapFactory.decodeFile(p) }.getOrNull()?.also { cache.put(p, it) }
+    }
 }

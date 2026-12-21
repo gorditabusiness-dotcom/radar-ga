@@ -157,8 +157,38 @@ object Ui {
         val bg = v.background ?: rounded(Color.TRANSPARENT, radius)
         v.background = ripple(bg, radius)
         v.isClickable = true
+        press(v, 0.975f)
         v.setOnClickListener { onClick() }
     }
+
+    /** Al tocar, el botón se hunde un poquito y vuelve con rebote (solo anima escala: barato). */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    fun press(v: View, scale: Float = 0.94f) {
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN ->
+                    view.animate().scaleX(scale).scaleY(scale).setDuration(90).setInterpolator(DecelerateInterpolator()).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(android.view.animation.OvershootInterpolator(3.2f)).start()
+            }
+            false
+        }
+    }
+
+    /** Monto que cuenta hasta el valor nuevo ("$ 12.345"). */
+    fun countMoney(tv: TextView, to: Double, fmt: (Double) -> String) {
+        val from = (tv.getTag(R_MONEY) as? Double) ?: to
+        tv.setTag(R_MONEY, to)
+        if (Math.abs(from - to) < 0.5) { tv.text = fmt(to); return }
+        (tv.getTag(R_ANIM) as? android.animation.ValueAnimator)?.cancel()
+        android.animation.ValueAnimator.ofFloat(from.toFloat(), to.toFloat()).apply {
+            duration = 280; interpolator = DecelerateInterpolator()
+            addUpdateListener { tv.text = fmt((it.animatedValue as Float).toDouble()) }
+            tv.setTag(R_ANIM, this); start()
+        }
+    }
+    private val R_MONEY = 0x7f0f0001
+    private val R_ANIM = 0x7f0f0002
 
     // --- botones ---
 
@@ -178,7 +208,8 @@ object Ui {
         setPadding(dp(ctx, 18), dp(ctx, 8), dp(ctx, 18), dp(ctx, 8))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { rightMargin = dp(ctx, 8); bottomMargin = dp(ctx, 8) }
-        setOnClickListener { onClick() }
+        press(this)
+        setOnClickListener { if (primary) performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); onClick() }
     }
 
     /** Botón ancho (ocupa toda la fila). */
@@ -193,6 +224,7 @@ object Ui {
         val s = dp(ctx, 42)
         layoutParams = LinearLayout.LayoutParams(s, s)
         background = ripple(rounded(SURFACE, s / 2f, BORDER, 2), s / 2f)
+        press(this, 0.88f)
         setOnClickListener { onClick() }
     }
 
@@ -214,6 +246,7 @@ object Ui {
         setPadding(dp(ctx, 14), dp(ctx, 7), dp(ctx, 14), dp(ctx, 7))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { rightMargin = dp(ctx, 8) }
+        press(this, 0.92f)
         setOnClickListener { onClick() }
     }
 

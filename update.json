@@ -1,6 +1,6 @@
 {
- "versionCode": 10,
- "versionName": "0.6.0",
+ "versionCode": 11,
+ "versionName": "0.7.0",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Nuevo panel de Compras: calculadora en Bs con cambio, guía y pasante, ganancia y rebajas, hasta cuánto pagar, paquetes y pasantes. Más: deslizar tarjetas, ▲ ▼ por palabra, mensajes de seguido en Spotter y no avisan reacciones ni \"vendido\"."
+ "notes": "Drops con alarma y aviso de grupo dropeando, calculadora nueva en 3 pasos, botones animados y arreglo del cartel \"no responde\"."
 }

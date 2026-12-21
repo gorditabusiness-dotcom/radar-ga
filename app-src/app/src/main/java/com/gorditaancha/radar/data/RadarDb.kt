@@ -36,6 +36,10 @@ data class Opportunity(
     val follow: String? = null,
 )
 
+/** Un drop anunciado en un grupo. remind: minutos antes para el aviso, -1 = sin aviso. */
+data class Drop(val id: Long, val group: String, val sender: String?, val text: String, val announced: Long,
+                val at: Long, val hasTime: Boolean, val remind: Int, val oppId: Long?)
+
 data class TasteRow(val key: String, val likes: Int, val dislikes: Int)
 
 data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val example: String)
@@ -51,7 +55,7 @@ data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val 
  * El resto de los mensajes de los grupos NO se guarda.
  */
 class RadarDb private constructor(private val ctx: Context) :
-    SQLiteOpenHelper(ctx, "radar.db", null, 6), SeenStore {
+    SQLiteOpenHelper(ctx, "radar.db", null, 7), SeenStore {
 
     companion object {
         @Volatile private var instance: RadarDb? = null
@@ -59,6 +63,15 @@ class RadarDb private constructor(private val ctx: Context) :
             instance ?: RadarDb(ctx.applicationContext).also { instance = it }
         }
         const val SUGGEST_MIN = 3
+        /** v0.7: drops anunciados con día y hora. remind = minutos antes para el aviso (-1 sin aviso). */
+        const val DROPS_SQL = """CREATE TABLE IF NOT EXISTS drops(id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT, sender TEXT,
+            text TEXT, announced INTEGER, at INTEGER, has_time INTEGER, remind INTEGER DEFAULT -1, opp_id INTEGER)"""
+    }
+
+    /** WAL: la pantalla puede leer mientras el radar escribe (antes se esperaban y Android tiraba "no responde"). */
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.enableWriteAheadLogging()
+        runCatching { db.rawQuery("PRAGMA synchronous=NORMAL", null).use { it.moveToFirst() } }
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -69,6 +82,7 @@ class RadarDb private constructor(private val ctx: Context) :
             detected TEXT, reasons TEXT, status TEXT DEFAULT 'NUEVA', alerted INTEGER, spotter INTEGER DEFAULT 0,
             text_hash TEXT, also_in TEXT, photo TEXT, phone TEXT, terms TEXT, fb INTEGER DEFAULT 0, follow TEXT)""")
         db.execSQL("CREATE TABLE kw_weight(term TEXT PRIMARY KEY, pts INTEGER)")
+        db.execSQL(DROPS_SQL)
         db.execSQL("CREATE TABLE taste(k TEXT PRIMARY KEY, likes INTEGER DEFAULT 0, dislikes INTEGER DEFAULT 0, last INTEGER)")
         db.execSQL("CREATE INDEX opp_hash ON opportunities(text_hash)")
         db.execSQL("CREATE TABLE seen(k TEXT PRIMARY KEY, t INTEGER)")
@@ -121,6 +135,7 @@ class RadarDb private constructor(private val ctx: Context) :
             // limpiar alertas viejas que eran reacciones ("Reaccionó con ❌ a: ...")
             db.execSQL("DELETE FROM opportunities WHERE text LIKE 'Reaccion%' OR text LIKE 'Reacted%' OR text LIKE 'Ha reaccionado%'")
         }
+        if (oldVersion < 7) db.execSQL(DROPS_SQL)
         if (oldVersion < 6) {
             // v0.5.1: mensajes que el vendedor manda después de un Spotter
             db.execSQL("ALTER TABLE opportunities ADD COLUMN follow TEXT")
@@ -222,6 +237,57 @@ class RadarDb private constructor(private val ctx: Context) :
             put("terms", allTerms.joinToString(","))
         }, "id=?", arrayOf(id.toString()))
     }
+
+    // ---------- drops ----------
+    private val DROP_COLS = "id,grp,sender,text,announced,at,has_time,remind,opp_id"
+    private fun readDrop(c: android.database.Cursor) = Drop(c.getLong(0), c.getString(1) ?: "", c.getString(2), c.getString(3) ?: "",
+        c.getLong(4), c.getLong(5), c.getInt(6) == 1, c.getInt(7), if (c.isNull(8)) null else c.getLong(8))
+
+    /** Drops desde [since] (por hora del drop), el más cercano primero. */
+    fun drops(since: Long, until: Long = Long.MAX_VALUE): List<Drop> = readableDatabase.rawQuery(
+        "SELECT $DROP_COLS FROM drops WHERE at>=? AND at<=? ORDER BY at", arrayOf(since.toString(), until.toString()))
+        .use { c -> buildList { while (c.moveToNext()) add(readDrop(c)) } }
+
+    fun drop(id: Long): Drop? = readableDatabase.rawQuery("SELECT $DROP_COLS FROM drops WHERE id=?", arrayOf(id.toString()))
+        .use { c -> if (c.moveToNext()) readDrop(c) else null }
+
+    fun dropForOpp(oppId: Long): Drop? = readableDatabase.rawQuery("SELECT $DROP_COLS FROM drops WHERE opp_id=? LIMIT 1", arrayOf(oppId.toString()))
+        .use { c -> if (c.moveToNext()) readDrop(c) else null }
+
+    /** Guarda el drop; si el mismo grupo ya anunció uno para más o menos esa hora (±3 h), lo actualiza. Devuelve (drop, esNuevo). */
+    fun upsertDrop(group: String, sender: String?, text: String, announced: Long, at: Long, hasTime: Boolean): Pair<Drop, Boolean> {
+        val prev = readableDatabase.rawQuery("SELECT $DROP_COLS FROM drops WHERE grp=? AND at BETWEEN ? AND ? ORDER BY at LIMIT 1",
+            arrayOf(group, (at - 3 * 3_600_000L).toString(), (at + 3 * 3_600_000L).toString())).use { c -> if (c.moveToNext()) readDrop(c) else null }
+        if (prev != null) {
+            // si antes solo sabíamos el día y ahora dice la hora, la corregimos
+            if (hasTime && !prev.hasTime) setDropTime(prev.id, at, true)
+            return (drop(prev.id) ?: prev) to false
+        }
+        val id = writableDatabase.insert("drops", null, ContentValues().apply {
+            put("grp", group); put("sender", sender); put("text", text.take(600)); put("announced", announced)
+            put("at", at); put("has_time", if (hasTime) 1 else 0); put("remind", -1)
+        })
+        return drop(id)!! to true
+    }
+
+    fun setDropTime(id: Long, at: Long, hasTime: Boolean) {
+        writableDatabase.update("drops", ContentValues().apply { put("at", at); put("has_time", if (hasTime) 1 else 0) }, "id=?", arrayOf(id.toString()))
+    }
+    fun setDropRemind(id: Long, minutes: Int) {
+        writableDatabase.update("drops", ContentValues().apply { put("remind", minutes) }, "id=?", arrayOf(id.toString()))
+    }
+    fun linkDrop(id: Long, oppId: Long) {
+        writableDatabase.update("drops", ContentValues().apply { put("opp_id", oppId) }, "id=?", arrayOf(id.toString()))
+    }
+    fun deleteDrop(id: Long) { writableDatabase.delete("drops", "id=?", arrayOf(id.toString())) }
+    fun addDrop(group: String, at: Long, remind: Int): Long = writableDatabase.insert("drops", null, ContentValues().apply {
+        put("grp", group); put("text", "Agendado a mano"); put("announced", System.currentTimeMillis())
+        put("at", at); put("has_time", 1); put("remind", remind)
+    })
+    /** ¿Este grupo tiene un drop anunciado cerca de [now] (de 12 h antes a 12 h después)? */
+    fun hasDropNear(group: String, now: Long): Boolean = readableDatabase.rawQuery(
+        "SELECT 1 FROM drops WHERE grp=? AND at BETWEEN ? AND ? LIMIT 1",
+        arrayOf(group, (now - 12 * 3_600_000L).toString(), (now + 12 * 3_600_000L).toString())).use { it.moveToNext() }
 
     /** Huella del texto: igual para el mismo mensaje reenviado, aunque cambien emojis o espacios. */
     fun hashOf(text: String) = com.gorditaancha.radar.engine.Text.hash(com.gorditaancha.radar.engine.Text.normalize(text))
@@ -395,10 +461,14 @@ class RadarDb private constructor(private val ctx: Context) :
     }
 
     // ---------- grupos excluidos ----------
-    fun excludedGroups(): Set<String> = readableDatabase.rawQuery("SELECT name FROM excluded_groups", null)
-        .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+    @Volatile private var excludedCache: Set<String>? = null
+
+    /** Se consulta en cada mensaje: se guarda en memoria y se refresca cuando la cambiás. */
+    fun excludedGroups(): Set<String> = excludedCache ?: readableDatabase.rawQuery("SELECT name FROM excluded_groups", null)
+        .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }.also { excludedCache = it }
 
     fun setExcludedGroups(names: List<String>) {
+        excludedCache = null
         val db = writableDatabase
         db.beginTransaction()
         try {

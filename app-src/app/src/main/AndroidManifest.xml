@@ -15,6 +15,10 @@
 
     <!-- Opcional: buscar el número del vendedor en tu agenda para el botón "Hablarle" -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- avisos de drops a la hora justa -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <!-- Para poder abrir WhatsApp desde la alerta -->
     <queries>
@@ -53,6 +57,14 @@
         <activity android:name=".ui.PaqueteActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PasantesActivity" />
         <receiver android:name=".alert.ActionReceiver" android:exported="false" />
+        <receiver android:name=".service.DropAlarmReceiver" android:exported="false" />
+        <receiver android:name=".service.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name=".ui.DropsActivity" />
 
         <service
             android:name=".service.Watchdog"

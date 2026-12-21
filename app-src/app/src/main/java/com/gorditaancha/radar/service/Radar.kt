@@ -12,6 +12,7 @@ import com.gorditaancha.radar.engine.DedupResult
 import com.gorditaancha.radar.engine.Deduper
 import com.gorditaancha.radar.engine.Detector
 import com.gorditaancha.radar.engine.Discovery
+import com.gorditaancha.radar.engine.DropTime
 import com.gorditaancha.radar.engine.FollowUps
 import com.gorditaancha.radar.engine.Priority
 import com.gorditaancha.radar.engine.Text
@@ -46,6 +47,8 @@ object Radar {
     private const val TAG = "Radar"
     @Volatile private var detector: Detector? = null
     @Volatile private var lastPrune = 0L
+    @Volatile private var lastFlush = 0L
+    @Volatile private var pendingReads = 0
 
     /** Se llama cuando cambiás palabras clave o umbrales. */
     fun reload() { detector = null }
@@ -56,13 +59,23 @@ object Radar {
     fun process(ctx: Context, m: IncomingMessage) {
         val prefs = Prefs(ctx)
         val db = RadarDb.get(ctx)
-        prefs.lastSeenAt = System.currentTimeMillis()
-        prefs.countRead()
+        // anotar "estoy viendo mensajes" sin escribir en disco por cada notificación (1 vez cada 20 s)
+        val now0 = System.currentTimeMillis()
+        pendingReads++
+        if (now0 - lastFlush > 20_000L) { prefs.flushSeen(now0, pendingReads); pendingReads = 0; lastFlush = now0 }
         com.gorditaancha.radar.data.Remote.checkAsync(ctx)
         if (prefs.paused) return
         if (!m.isGroup && !prefs.includeChats) return
         if (m.isGroup) prefs.rememberGroup(m.group)
         if (m.group in db.excludedGroups()) return
+
+        val hasImage = m.imageUri != null || m.picture != null
+        // drops: anuncios con día/hora y ráfagas de mensajes ("está dropeando")
+        var dropId: Long? = null
+        if (m.isGroup) runCatching {
+            if (DropTime.isDrop(m.text) && !Detector.isReaction(m.text)) dropId = Drops.onDropMessage(ctx, m.group, m.sender, m.text, m.time)
+            Drops.onMessage(ctx, m.group, m.time, hasImage)
+        }.onFailure { Log.w(TAG, "drops", it) }
 
         val det = detector(ctx)
         val raw = det.analyze(m.text)
@@ -80,8 +93,6 @@ object Radar {
                 }
             }
         } catch (e: Exception) { Log.w(TAG, "discovery", e) }
-
-        val hasImage = m.imageUri != null || m.picture != null
 
         // Mensajes de seguido: lo que el vendedor manda después de un Spotter se cuelga de esa tarjeta
         if (m.sender != null && !Detector.isReaction(m.text)) {
@@ -115,6 +126,7 @@ object Radar {
             a.detectedSummary(), a.reasons.joinToString("\n"), "NUEVA", shouldAlert, a.spotter,
             phone = m.senderPhone ?: Contacts.phoneFor(ctx, m.senderContact), terms = a.terms().joinToString(","))
         val id = db.insertOpportunity(opp)
+        dropId?.let { db.linkDrop(it, id) }
         // foto: la de este mensaje o la última que mandó el mismo vendedor en el grupo
         val photo = (if (hasImage) Photos.save(ctx, m.imageUri, m.picture) else null) ?: Photos.recent(m.group, m.sender, m.time)
         if (photo != null) db.setPhoto(id, photo)

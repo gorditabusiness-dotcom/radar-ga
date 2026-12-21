@@ -69,6 +69,23 @@ class OpportunityActivity : Activity() {
         })
         root.addView(msg)
 
+        // --- drop anunciado en este mensaje ---
+        RadarDb.get(this).dropForOpp(o.id)?.let { d ->
+            val now = System.currentTimeMillis()
+            val c = Ui.card(this).apply { background = Ui.gradient(intArrayOf(Ui.alpha(Ui.ORANGE, 0.25f), Ui.SURFACE), Ui.dpf(context, 18f)) }
+            c.addView(Ui.label(this, "🔥 Drop", Ui.ORANGE))
+            c.addView(Ui.text(this, com.gorditaancha.radar.service.Drops.whenLabel(d, now), 22f, Ui.TEXT).apply { typeface = Ui.spartan(context, 700) })
+            c.addView(Ui.text(this, com.gorditaancha.radar.service.Drops.countdown(d.at, now), 13f, Ui.MUTED))
+            if (d.at > now) c.addView(FlowLayout(this).apply {
+                setPadding(0, Ui.dp(context, 10), 0, 0)
+                listOf(-1 to "🔕 Sin aviso", 15 to "⏰ 15 min antes", 30 to "⏰ 30 min antes").forEach { (m, l) ->
+                    addView(Ui.filterChip(context, l, d.remind == m) { com.gorditaancha.radar.service.Drops.setRemind(context, d.id, m); render() })
+                }
+                addView(Ui.filterChip(context, "Más ›", false) { startActivity(Intent(context, DropsActivity::class.java)) })
+            })
+            root.addView(c)
+        }
+
         // --- lo que mandó después (Spotter) ---
         val follows = com.gorditaancha.radar.engine.FollowUps.parse(o.follow)
         if (follows.isNotEmpty()) {

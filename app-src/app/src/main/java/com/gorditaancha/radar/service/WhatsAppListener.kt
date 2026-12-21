@@ -43,11 +43,24 @@ class WhatsAppListener : NotificationListenerService() {
         val messages = try { extract(n) } catch (e: Exception) { Log.w(TAG, "no pude leer", e); emptyList() }
         if (messages.isEmpty()) return
         messages.firstOrNull()?.let { m -> n.contentIntent?.let { ChatLinks.byGroup[m.group] = it } }
+        // WhatsApp vuelve a mandar toda la conversación en cada notificación nueva:
+        // solo se analizan los mensajes que todavía no vimos (antes se repasaban todos cada vez)
+        val fresh = messages.filter { firstTime(it) }
+        if (fresh.isEmpty()) return
         worker.execute {
-            for (m in messages) {
+            for (m in fresh) {
                 try { Radar.process(applicationContext, m) } catch (e: Exception) { Log.e(TAG, "error procesando", e) }
             }
         }
+    }
+
+    private val seenMsgs = object : LinkedHashMap<String, Boolean>(1024, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 5000
+    }
+
+    @Synchronized private fun firstTime(m: IncomingMessage): Boolean {
+        val key = m.group + "|" + m.sender + "|" + m.time + "|" + m.text.hashCode()
+        return seenMsgs.put(key, true) == null
     }
 
     @Suppress("DEPRECATION")

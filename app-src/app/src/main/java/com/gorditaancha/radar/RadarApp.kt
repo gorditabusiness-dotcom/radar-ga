@@ -12,6 +12,7 @@ import java.io.StringWriter
 class RadarApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        runCatching { com.gorditaancha.radar.service.Drops.createChannels(this) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             runCatching {
