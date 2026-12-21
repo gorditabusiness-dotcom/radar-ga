@@ -27,6 +27,7 @@ class OpportunityActivity : Activity() {
         Alerts.cancel(this, id)
         RadarDb.get(this).opportunity(id)?.let { if (it.status == "NUEVA") RadarDb.get(this).setStatus(id, "REVISADA") }
         render()
+        if (savedInstanceState == null && intent.getBooleanExtra("talk", false)) RadarDb.get(this).opportunity(id)?.let { talk(it) }
     }
 
     private fun render() {
@@ -113,15 +114,20 @@ class OpportunityActivity : Activity() {
             background = Ui.gradient(intArrayOf(Ui.alpha(Ui.BG, 0f), Ui.BG, Ui.BG), 0f,
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM)
         }
-        bottom.addView(Ui.wideButton(this, "Abrir en WhatsApp", true) {
-            startActivity(Intent(this, OpenChatActivity::class.java).putExtra("id", o.id).putExtra("group", o.group))
+        fun half(lbl: String, primary: Boolean = false, last: Boolean = false, h: Int = 46, go: () -> Unit) =
+            Ui.button(this, lbl, primary) { go() }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, h), 1f).apply { if (!last) rightMargin = Ui.dp(context, 8) }
+            }
+        bottom.addView(Ui.row(this).apply {
+            setPadding(0, 0, 0, Ui.dp(context, 8))
+            addView(half("💬  Hablarle", primary = true, h = 52) { talk(o) })
+            addView(half("Abrir grupo", last = true, h = 52) {
+                startActivity(Intent(this@OpportunityActivity, OpenChatActivity::class.java).putExtra("id", o.id).putExtra("group", o.group))
+            })
         })
         bottom.addView(Ui.row(this).apply {
-            fun half(lbl: String, last: Boolean = false, go: () -> Unit) = Ui.button(context, lbl) { go() }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 46), 1f).apply { if (!last) rightMargin = Ui.dp(context, 8) }
-            }
             addView(half(if (o.status == "INTERESA") "✓ Me interesa" else "♡ Me interesa") { set(o, "INTERESA") })
-            addView(half("Descartar") { set(o, "DESCARTADA"); finish() })
+            addView(half("Descartar") { discard(o) })
             addView(half("Copiar", last = true) { copy(o) })
         })
 
@@ -151,9 +157,76 @@ class OpportunityActivity : Activity() {
     }
 
     private fun set(o: Opportunity, status: String) {
-        RadarDb.get(this).setStatus(o.id, if (o.status == status && status == "INTERESA") "REVISADA" else status)
+        val undo = o.status == status && status == "INTERESA"
+        RadarDb.get(this).setStatus(o.id, if (undo) "REVISADA" else status)
+        if (!undo) com.gorditaancha.radar.service.Radar.learnFrom(this, o.id, 1)
         render()
     }
+
+    /** Descartar: marca, aprende y vuelve a la lista (si veníamos de una alerta, abre la app en vez de cerrarla). */
+    private fun discard(o: Opportunity) {
+        RadarDb.get(this).setStatus(o.id, "DESCARTADA")
+        com.gorditaancha.radar.service.Radar.learnFrom(this, o.id, 4)
+        Toast.makeText(this, "Descartada", Toast.LENGTH_SHORT).show()
+        if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        finish()
+    }
+
+    // ---------- hablarle al vendedor ----------
+    private var pendingTalk: Opportunity? = null
+
+    /**
+     * Abre el chat PRIVADO con el vendedor, con un mensaje ya escrito. El mensaje no se manda solo:
+     * lo revisás y tocás enviar en WhatsApp. Cuenta como "me interesa mucho" para tus gustos.
+     */
+    private fun talk(o: Opportunity) {
+        val sender = o.sender?.takeIf { it != o.group }
+        var phone = o.phone ?: com.gorditaancha.radar.service.Contacts.phoneByName(this, sender)
+        if (phone == null && sender != null && !askedContacts && !com.gorditaancha.radar.service.Contacts.granted(this)) {
+            askedContacts = true
+            pendingTalk = o
+            requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
+            return
+        }
+        val db = RadarDb.get(this)
+        db.setStatus(o.id, "INTERESA")
+        com.gorditaancha.radar.service.Radar.learnFrom(this, o.id, 2)
+        if (phone != null) {
+            if (o.phone == null) db.setPhone(o.id, phone)
+            val snippet = com.gorditaancha.radar.engine.Snippet.forSearch(o.text, o.detected)
+            val msg = "Hola! Vi lo que publicaste en ${o.group}" + (if (snippet.isNotBlank()) " (\"$snippet…\")" else "") +
+                ". ¿Sigue disponible?"
+            val text = android.net.Uri.encode(msg)
+            val direct = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("whatsapp://send?phone=$phone&text=$text"))
+            val web = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/$phone?text=$text"))
+            val ok = runCatching { startActivity(direct) }.isSuccess || runCatching { startActivity(web) }.isSuccess
+            if (!ok) Toast.makeText(this, "No pude abrir WhatsApp", Toast.LENGTH_LONG).show()
+            render()
+            return
+        }
+        render()
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("No tengo el número" + (sender?.let { " de $it" } ?: ""))
+            .setMessage("WhatsApp no pasó su número en la notificación (pasa cuando no lo tenés agendado). " +
+                "Te abro el grupo con el mensaje ya copiado para buscarlo: tocá el nombre del vendedor arriba del mensaje y elegí \"Enviar mensaje\".")
+            .setPositiveButton("Abrir grupo") { _, _ ->
+                startActivity(Intent(this, OpenChatActivity::class.java).putExtra("id", o.id).putExtra("group", o.group))
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_CONTACTS) return
+        val o = pendingTalk ?: return
+        pendingTalk = null
+        // diga que sí o que no, seguimos: si no hay número, talk() muestra el plan B
+        talk(RadarDb.get(this).opportunity(o.id) ?: o)
+    }
+
+    private var askedContacts = false
+
+    companion object { private const val REQ_CONTACTS = 41 }
 
     private fun copy(o: Opportunity) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Radar GA", o.text))

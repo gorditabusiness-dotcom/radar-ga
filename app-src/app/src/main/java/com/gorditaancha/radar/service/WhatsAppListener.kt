@@ -65,14 +65,17 @@ class WhatsAppListener : NotificationListenerService() {
             return raw.mapNotNull { p ->
                 val b = p as? Bundle ?: return@mapNotNull null
                 val text = b.getCharSequence("text")?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val sender = b.getCharSequence("sender")?.toString()
-                    ?: if (Build.VERSION.SDK_INT >= 28) (b.getParcelable("sender_person") as? Person)?.name?.toString() else null
+                val person = if (Build.VERSION.SDK_INT >= 28) b.getParcelable("sender_person") as? Person else null
+                val sender = b.getCharSequence("sender")?.toString() ?: person?.name?.toString()
+                val phone = com.gorditaancha.radar.engine.Phone.extract(sender, person?.key, person?.uri)
+                val contact = person?.uri?.takeIf { it.startsWith("content://") }
                 // en grupos, un mensaje sin autor es tuyo: no se analiza
                 if (isGroup && sender == null) return@mapNotNull null
                 val time = b.getLong("time").takeIf { it > 0 } ?: System.currentTimeMillis()
                 val type = b.getString("type").orEmpty()
                 val uri = (b.getParcelable("uri") as? android.net.Uri)?.takeIf { type.startsWith("image/") }
-                IncomingMessage(group, sender ?: group, text, time, isGroup, imageUri = uri)
+                IncomingMessage(group, sender ?: group, text, time, isGroup, imageUri = uri,
+                    senderPhone = phone, senderContact = contact)
             }
         }
 
@@ -82,7 +85,8 @@ class WhatsAppListener : NotificationListenerService() {
         if (title.isBlank() || title.equals("WhatsApp", true) || title.equals("WhatsApp Business", true)) return emptyList()
         val parsed = TitleParser.parse(title)
         val pic = ex.getParcelable(Notification.EXTRA_PICTURE) as? android.graphics.Bitmap
-        return if (parsed != null) listOf(IncomingMessage(parsed.first, parsed.second, text, n.`when`, true, picture = pic))
+        return if (parsed != null) listOf(IncomingMessage(parsed.first, parsed.second, text, n.`when`, true, picture = pic,
+            senderPhone = com.gorditaancha.radar.engine.Phone.extract(parsed.second, null, null)))
         else listOf(IncomingMessage(title, title, text, n.`when`, false, picture = pic))
     }
 }

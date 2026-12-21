@@ -13,6 +13,9 @@
     <!-- Para que el perro guardián siga funcionando después de reiniciar el celu -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Opcional: buscar el número del vendedor en tu agenda para el botón "Hablarle" -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- Para poder abrir WhatsApp desde la alerta -->
     <queries>
         <package android:name="com.whatsapp" />
@@ -20,6 +23,7 @@
     </queries>
 
     <application
+        android:name=".RadarApp"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/no_backup"
@@ -43,6 +47,7 @@
             android:taskAffinity="" />
 
         <activity android:name=".ui.OpportunityActivity" />
+        <activity android:name=".ui.TasteActivity" />
         <receiver android:name=".alert.ActionReceiver" android:exported="false" />
 
         <service

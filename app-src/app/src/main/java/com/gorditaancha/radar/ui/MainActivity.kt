@@ -59,6 +59,24 @@ class MainActivity : Activity() {
 
         root.addView(header())
 
+        com.gorditaancha.radar.RadarApp.lastCrash(this)?.let { report ->
+            val c = Ui.card(this).apply {
+                background = Ui.rounded(Ui.alpha(Ui.RED, 0.10f), Ui.dpf(context, 18f), Ui.alpha(Ui.RED, 0.6f), 2)
+            }
+            c.addView(Ui.label(this, "La app se cerró por un error", Ui.RED))
+            c.addView(Ui.text(this, "Copiá el informe y pasámelo así lo arreglo. No incluye mensajes de WhatsApp.", 13f, Ui.TEXT)
+                .apply { setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 10)) })
+            c.addView(Ui.row(this).apply {
+                addView(Ui.button(context, "Copiar informe", true) {
+                    getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Radar informe", report))
+                    android.widget.Toast.makeText(context, "Informe copiado", android.widget.Toast.LENGTH_SHORT).show()
+                })
+                addView(Ui.button(context, "Ocultar") { com.gorditaancha.radar.RadarApp.clearCrash(context); render() })
+            })
+            root.addView(c)
+        }
+
         Remote.pendingUpdate(this)?.let { u ->
             val c = Ui.card(this).apply {
                 background = Ui.rounded(Ui.alpha(Ui.GOLD, 0.08f), Ui.dpf(context, 18f), Ui.alpha(Ui.GOLD, 0.5f), 2)
@@ -238,7 +256,8 @@ class MainActivity : Activity() {
             Ui.clickable(this, Ui.dpf(context, 16f)) { go() }
         }
         row.addView(tile("◎", "Palabras", 0) { startActivity(Intent(this, KeywordsActivity::class.java)) })
-        row.addView(tile("✦", "Marcas nuevas", nSug) { startActivity(Intent(this, SuggestionsActivity::class.java)) })
+        row.addView(tile("✦", "Marcas", nSug) { startActivity(Intent(this, SuggestionsActivity::class.java)) })
+        row.addView(tile("♡", "Gustos", 0) { startActivity(Intent(this, TasteActivity::class.java)) })
         row.addView(tile("⌕", "Probar", 0, last = true) { tryMessage() })
         return row
     }

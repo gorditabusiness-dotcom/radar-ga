@@ -74,7 +74,7 @@ object Alerts {
             .setCategory(Notification.CATEGORY_RECOMMENDATION)
             .setColor(if (o.spotter) 0xFFD8B65C.toInt() else com.gorditaancha.radar.ui.Ui.priorityColor(o.priority))
             .setSubText(if (o.spotter) "Spotter" else "${o.score} pts")
-            .addAction(action(ctx, o, "Ver detalle", ActionReceiver.DETAIL))
+            .addAction(action(ctx, o, "💬 Hablarle", ActionReceiver.DETAIL))
             .addAction(action(ctx, o, "Me interesa", ActionReceiver.INTERESA))
             .addAction(action(ctx, o, "Descartar", ActionReceiver.DESCARTAR))
             .build()
@@ -89,7 +89,7 @@ object Alerts {
         // Android 12+ no deja abrir pantallas desde un receptor: el detalle va directo como actividad
         val pi = if (what == ActionReceiver.DETAIL)
             PendingIntent.getActivity(ctx, code, Intent(ctx, com.gorditaancha.radar.ui.OpportunityActivity::class.java)
-                .putExtra("id", o.id).putExtra("fromAlert", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+                .putExtra("id", o.id).putExtra("fromAlert", true).putExtra("talk", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
         else PendingIntent.getBroadcast(ctx, code, Intent(ctx, ActionReceiver::class.java).setAction(what).putExtra("id", o.id), flags)
         return Notification.Action.Builder(null, label, pi).build()
     }

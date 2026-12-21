@@ -26,6 +26,10 @@ data class IncomingMessage(
     val imageUri: android.net.Uri? = null,
     /** Foto que trae la notificación ya lista (formato viejo), si tiene. */
     val picture: android.graphics.Bitmap? = null,
+    /** Número del que mandó el mensaje (formato wa.me), si la notificación lo trae. */
+    val senderPhone: String? = null,
+    /** Contacto agendado del que mandó el mensaje (content://...), si la notificación lo trae. */
+    val senderContact: String? = null,
 )
 
 /** Accesos directos para abrir cada grupo de WhatsApp desde la alerta (viven mientras corre la app). */
@@ -45,7 +49,7 @@ object Radar {
     /** Se llama cuando cambiás palabras clave o umbrales. */
     fun reload() { detector = null }
 
-    private fun detector(ctx: Context): Detector =
+    fun detector(ctx: Context): Detector =
         detector ?: Detector(RadarDb.get(ctx).keywords(), Prefs(ctx).thresholds).also { detector = it }
 
     fun process(ctx: Context, m: IncomingMessage) {
@@ -60,7 +64,10 @@ object Radar {
         if (m.group in db.excludedGroups()) return
 
         val det = detector(ctx)
-        val a = det.analyze(m.text)
+        val raw = det.analyze(m.text)
+        // tus gustos: suma o resta unos pocos puntos según lo que marcaste antes
+        val (bonus, why) = com.gorditaancha.radar.engine.Taste.bonus(raw.terms(), m.sender) { db.taste(it) }
+        val a = det.withBonus(raw, bonus, why)
 
         // Aprendizaje: contar posibles marcas nuevas (aunque el mensaje no sea alerta)
         try {
@@ -92,7 +99,8 @@ object Radar {
 
         val shouldAlert = r == DedupResult.NEW && (a.spotter || a.priority.ordinal <= prefs.minAlert.ordinal)
         val opp = Opportunity(0, m.time, m.group, m.sender, m.text, a.score, a.priority.name,
-            a.detectedSummary(), a.reasons.joinToString("\n"), "NUEVA", shouldAlert, a.spotter)
+            a.detectedSummary(), a.reasons.joinToString("\n"), "NUEVA", shouldAlert, a.spotter,
+            phone = m.senderPhone ?: Contacts.phoneFor(ctx, m.senderContact), terms = a.terms().joinToString(","))
         val id = db.insertOpportunity(opp)
         // foto: la de este mensaje o la última que mandó el mismo vendedor en el grupo
         val photo = (if (hasImage) Photos.save(ctx, m.imageUri, m.picture) else null) ?: Photos.recent(m.group, m.sender, m.time)
@@ -108,6 +116,22 @@ object Radar {
         val now = System.currentTimeMillis()
         if (now - lastPrune > 6 * 3600_000L) { lastPrune = now; db.prune(now)
             runCatching { Photos.prune(ctx, db.opportunities(5000).mapNotNull { it.photo }.toSet(), now) } }
+    }
+
+    /**
+     * Aprende de un botón (1 = Me interesa, 2 = Hablarle, 4 = Descartar): ajusta tus gustos y,
+     * si te interesó, empuja las posibles marcas nuevas de ese mensaje en las sugerencias.
+     */
+    fun learnFrom(ctx: Context, id: Long, kind: Int) {
+        val db = RadarDb.get(ctx)
+        if (!db.feedback(id, kind)) return
+        if (kind == 4) return
+        val o = db.opportunity(id) ?: return
+        runCatching {
+            val det = detector(ctx)
+            Discovery.candidates(o.text, det.analyze(o.text), det.knownTerms)
+                .forEach { db.boostTerm(it, if (kind == 2) 2 else 1, System.currentTimeMillis(), o.text) }
+        }
     }
 
     fun priorityOf(o: Opportunity) = runCatching { Priority.valueOf(o.priority) }.getOrDefault(Priority.BAJA)
