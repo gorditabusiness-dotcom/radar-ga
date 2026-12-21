@@ -10,6 +10,9 @@
     <!-- Para instalar las versiones nuevas desde el botón Actualizar (siempre con tu confirmación) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Para que el perro guardián siga funcionando después de reiniciar el celu -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Para poder abrir WhatsApp desde la alerta -->
     <queries>
         <package android:name="com.whatsapp" />
@@ -38,6 +41,14 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true"
             android:taskAffinity="" />
+
+        <activity android:name=".ui.OpportunityActivity" />
+        <receiver android:name=".alert.ActionReceiver" android:exported="false" />
+
+        <service
+            android:name=".service.Watchdog"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".service.WhatsAppListener"

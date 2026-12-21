@@ -12,6 +12,8 @@ data class Analysis(
     val matches: List<Match>,
     val reasons: List<String>,
     val price: String?,
+    /** Coincidió con una palabra de Spotter: va siempre como ALTA y con su sonido propio. */
+    val spotter: Boolean = false,
 ) {
     val isOpportunity get() = priority != Priority.NINGUNA
 
@@ -66,9 +68,9 @@ class Detector(keywords: List<Keyword>, private val thresholds: Thresholds = Thr
         // Marcas mal escritas: "afliction", "true religon", "ed hardi"
         val tokens = Text.tokens(text)
         for (c in compiled) {
-            if (c.kw.category != Category.BRAND && c.kw.category != Category.ARCHIVE) continue
+            if (c.kw.category != Category.BRAND && c.kw.category != Category.ARCHIVE && c.kw.category != Category.SPOTTER) continue
             if (c.normalized.length < 6) continue // nombres cortos (jnco, fubu) solo exactos
-            if (matches.any { it.term == c.kw.term }) continue
+            if (matches.any { it.term == c.kw.term && it.category == c.kw.category }) continue
             val maxDist = if (c.normalized.length >= 10) 2 else 1
             for (i in 0..tokens.size - c.words) {
                 val window = tokens.subList(i, i + c.words).joinToString(" ")
@@ -87,6 +89,10 @@ class Detector(keywords: List<Keyword>, private val thresholds: Thresholds = Thr
         val reasons = mutableListOf<String>()
         var score = 0
 
+        if (n(Category.SPOTTER) > 0) {
+            score += Category.SPOTTER.points + minOf(20, 10 * (n(Category.SPOTTER) - 1))
+            reasons += "🎯 Spotter: " + by[Category.SPOTTER]!!.joinToString { it.term }
+        }
         if (n(Category.ARCHIVE) > 0) {
             score += Category.ARCHIVE.points + minOf(20, 10 * (n(Category.ARCHIVE) - 1))
             reasons += "Diseñador/archive: " + by[Category.ARCHIVE]!!.joinToString { it.term }
@@ -126,18 +132,20 @@ class Detector(keywords: List<Keyword>, private val thresholds: Thresholds = Thr
             dedupMatches.filter { it.fuzzy }.joinToString { "\"${it.found}\" ≈ ${it.term}" }
 
         // Puerta de entrada: o hay una marca, o hay prenda + alguna señal de venta/contexto.
-        val hasBrand = n(Category.ARCHIVE) + n(Category.BRAND) > 0
+        val hasSpotter = n(Category.SPOTTER) > 0
+        val hasBrand = n(Category.ARCHIVE) + n(Category.BRAND) > 0 || hasSpotter
         val hasGarment = n(Category.GARMENT_HOT) + n(Category.GARMENT) > 0
         val hasSignal = n(Category.INTENT) + n(Category.CONTEXT) + n(Category.QUANTITY) > 0
         val relevant = n(Category.NEGATIVE) == 0 && (hasBrand || (hasGarment && hasSignal))
 
         val priority = when {
             !relevant -> Priority.NINGUNA
+            hasSpotter -> Priority.ALTA
             score >= thresholds.alta -> Priority.ALTA
             score >= thresholds.media -> Priority.MEDIA
             score >= thresholds.baja -> Priority.BAJA
             else -> Priority.NINGUNA
         }
-        return Analysis(score, priority, dedupMatches, reasons, price)
+        return Analysis(score, priority, dedupMatches, reasons, price, spotter = hasSpotter && relevant)
     }
 }

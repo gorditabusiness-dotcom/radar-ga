@@ -3,170 +3,365 @@ package com.gorditaancha.radar.ui
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.Switch
+import android.widget.TextView
 import com.gorditaancha.radar.alert.Alerts
 import com.gorditaancha.radar.data.Opportunity
 import com.gorditaancha.radar.data.Prefs
 import com.gorditaancha.radar.data.RadarDb
+import com.gorditaancha.radar.data.Remote
 import com.gorditaancha.radar.engine.Detector
+import com.gorditaancha.radar.service.Watchdog
 import com.gorditaancha.radar.service.WhatsAppListener
-import java.util.Calendar
 
-/** Pantalla principal: estado del radar, estadísticas y oportunidades detectadas. */
+/** Pantalla principal: tablero con el radar, números del día y oportunidades. */
 class MainActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private var filter: String? = null
+    private var animateList = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Alerts.createChannels(this)
+        Watchdog.createChannel(this)
+        Watchdog.schedule(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        root = Ui.column(this)
-        setContentView(Ui.scroll(this, root))
+        root = Ui.column(this, 18)
+        Ui.screen(this, Ui.scroll(this, root))
     }
 
     override fun onResume() {
-        super.onResume(); render()
-        com.gorditaancha.radar.data.Remote.checkAsync(this) { runOnUiThread { if (!isFinishing) render() } }
-    }
-
-    private fun hasNotificationAccess(): Boolean {
-        val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        val me = ComponentName(this, WhatsAppListener::class.java).flattenToString()
-        return flat.split(":").any { it == me }
-    }
-
-    private fun buttons(vararg b: View) = HorizontalScrollView(this).apply {
-        isHorizontalScrollBarEnabled = false
-        addView(Ui.row(this@MainActivity).apply { b.forEach { addView(it) } })
+        super.onResume()
+        Watchdog.rebind(this)
+        animateList = true
+        render()
+        Remote.checkAsync(this) { runOnUiThread { if (!isFinishing) render() } }
     }
 
     private fun render() {
         root.removeAllViews()
         val prefs = Prefs(this)
         val db = RadarDb.get(this)
-        root.addView(Ui.title(this, "RADAR · GORDITA ANCHA"))
 
-        com.gorditaancha.radar.data.Remote.pendingUpdate(this)?.let { u ->
-            val c = Ui.card(this)
-            c.addView(Ui.text(this, "✨ Versión nueva: ${u.versionName}", 16f, Ui.GOLD, true))
+        root.addView(header())
+
+        Remote.pendingUpdate(this)?.let { u ->
+            val c = Ui.card(this).apply {
+                background = Ui.rounded(Ui.alpha(Ui.GOLD, 0.08f), Ui.dpf(context, 18f), Ui.alpha(Ui.GOLD, 0.5f), 2)
+            }
+            c.addView(Ui.label(this, "Versión nueva disponible", Ui.GOLD))
+            c.addView(Ui.text(this, "Radar ${u.versionName}", 18f, Ui.TEXT).apply { typeface = Ui.spartan(context, 700) })
             if (u.notes.isNotBlank()) c.addView(Ui.text(this, u.notes, 13f, Ui.MUTED))
-            c.addView(Ui.button(this, "Actualizar", true) { startActivity(Intent(this, UpdateActivity::class.java)) })
+            c.addView(Ui.spacer(this, 8))
+            c.addView(Ui.button(this, "Actualizar ahora", true) { startActivity(Intent(this, UpdateActivity::class.java)) })
             root.addView(c)
         }
 
-        // --- estado ---
-        val status = Ui.card(this)
-        val access = hasNotificationAccess()
-        val (label, color) = when {
-            !access -> "⚠️ Falta darle acceso a las notificaciones" to Ui.RED
-            prefs.paused -> "⏸ Radar en pausa" to Ui.ORANGE
-            else -> "● Radar activo" to Ui.GOLD
-        }
-        status.addView(Ui.text(this, label, 17f, color, true))
-        val last = prefs.lastSeenAt
-        status.addView(Ui.text(this, if (last == 0L) "Todavía no llegó ningún mensaje de WhatsApp."
-            else "Último mensaje leído: ${Alerts.time(last)}", 13f, Ui.MUTED))
-        if (!access) status.addView(Ui.button(this, "Dar acceso a notificaciones", true) {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        val counts = db.unseenCounts()
+        root.addView(statusBar(prefs, counts.values.sum()))
+        root.addView(unseenTiles(counts))
+        root.addView(actions(db))
+
+        // --- oportunidades ---
+        val nSpot = db.countSpotter()
+        root.addView(Ui.sectionTitle(this, "Oportunidades"))
+        fun f(lbl: String, v: String?) = Ui.filterChip(this, lbl, filter == v) { filter = v; animateList = true; render() }
+        root.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; clipToPadding = false
+            addView(Ui.row(this@MainActivity).apply {
+                addView(f("Todas", null))
+                addView(f(if (nSpot > 0) "🎯 Spotter · $nSpot" else "🎯 Spotter", "SPOTTER"))
+                addView(f("Sin ver", "NUEVA"))
+                addView(f("Me interesan", "INTERESA"))
+                addView(f("Vistas", "REVISADA"))
+                addView(f("Descartadas", "DESCARTADA"))
+            })
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = Ui.dp(context, 12) }
         })
-        status.addView(Switch(this).apply {
-            text = "Pausar el radar"; setTextColor(Ui.TEXT); isChecked = prefs.paused
-            setOnCheckedChangeListener { _, v -> prefs.paused = v; render() }
-        })
-        root.addView(status)
 
-        // --- estadísticas ---
-        val cal = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }
-        val st = db.stats(cal.timeInMillis)
-        val stats = Ui.card(this)
-        stats.addView(Ui.text(this, "HOY", 12f, Ui.MUTED, true))
-        stats.addView(Ui.text(this, "🔴 ${st["hoy_ALTA"] ?: 0} alta   🟠 ${st["hoy_MEDIA"] ?: 0} media   🟡 ${st["hoy_BAJA"] ?: 0} baja", 16f))
-        stats.addView(Ui.text(this, "Total: ${st["NUEVA"] ?: 0} sin revisar · ${st["INTERESA"] ?: 0} interesan · " +
-            "${st["REVISADA"] ?: 0} revisadas · ${st["DESCARTADA"] ?: 0} descartadas", 13f, Ui.MUTED))
-        st.keys.firstOrNull { it.startsWith("top:") }?.let {
-            stats.addView(Ui.text(this, "Grupo con más oportunidades: ${it.removePrefix("top:")} (${st[it]})", 13f, Ui.MUTED))
+        val list = db.opportunities(150, filter)
+        if (list.isEmpty()) root.addView(empty())
+        list.forEachIndexed { i, o ->
+            val v = itemView(o)
+            root.addView(v)
+            if (animateList) Ui.enter(v, i)
         }
-        root.addView(stats)
-
-        val nSug = db.suggestions().size
-        root.addView(buttons(
-            Ui.button(this, "Palabras clave") { startActivity(Intent(this, KeywordsActivity::class.java)) },
-            Ui.button(this, if (nSug > 0) "Marcas nuevas ($nSug)" else "Marcas nuevas", nSug > 0) {
-                startActivity(Intent(this, SuggestionsActivity::class.java)) },
-            Ui.button(this, "Probar un mensaje") { tryMessage() },
-            Ui.button(this, "Ajustes") { startActivity(Intent(this, SettingsActivity::class.java)) },
-        ))
-
-        // --- filtros e historial ---
-        root.addView(Ui.text(this, "OPORTUNIDADES", 12f, Ui.MUTED, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 6)) })
-        fun f(lbl: String, v: String?) = Ui.button(this, lbl, filter == v) { filter = v; render() }
-        root.addView(buttons(f("Todas", null), f("Sin revisar", "NUEVA"), f("Interesan", "INTERESA"),
-            f("Revisadas", "REVISADA"), f("Descartadas", "DESCARTADA")))
-
-        val list = db.opportunities(200, filter)
-        if (list.isEmpty()) root.addView(Ui.text(this, "Nada por acá todavía.", 14f, Ui.MUTED))
-        list.forEach { root.addView(itemView(it)) }
+        animateList = false
+        root.addView(Ui.text(this, "Todo se procesa dentro de este celular. Radar nunca escribe en WhatsApp.", 11f, Ui.FAINT).apply {
+            gravity = Gravity.CENTER; setPadding(0, Ui.dp(context, 18), 0, Ui.dp(context, 8))
+        })
     }
 
-    private fun itemView(o: Opportunity): View = Ui.card(this).apply {
-        val head = "${o.priority} · ${o.group}"
-        addView(Ui.text(context, head, 14f, Ui.priorityColor(o.priority), true))
-        addView(Ui.text(context, "${o.sender ?: ""} · ${Alerts.time(o.time)}" +
-            (if (o.status != "NUEVA") " · ${o.status.lowercase()}" else ""), 12f, Ui.MUTED))
-        addView(Ui.text(context, o.text.take(220), 14f))
-        addView(Ui.text(context, "Detectado: ${o.detected}", 12f, Ui.GOLD))
-        if (o.status == "DESCARTADA") alpha = 0.5f
-        setOnClickListener { detail(o) }
+    // ---------- encabezado ----------
+    private fun header(): View = Ui.row(this).apply {
+        setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 16))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.chromeText(context, "RADAR", 30f).apply { letterSpacing = 0.14f; shimmer = true })
+            addView(Ui.label(context, "Gordita Ancha", Ui.GOLD, 9f).apply {
+                setPadding(Ui.dp(context, 2), Ui.dp(context, 2), 0, 0)
+            })
+        })
+        addView(Ui.grow(context))
+        addView(Ui.iconButton(context, "⚙", 18f) { startActivity(Intent(context, SettingsActivity::class.java)) })
     }
 
-    private fun detail(o: Opportunity) {
-        val body = Ui.column(this, 20)
-        body.addView(Ui.text(this, "${o.sender ?: ""} · ${Alerts.time(o.time)}", 12f, Ui.MUTED))
-        body.addView(Ui.text(this, o.text, 15f))
-        body.addView(Ui.text(this, "\nPuntaje: ${o.score}\n${o.reasons}", 13f, Ui.GOLD))
-        val dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("${o.priority} · ${o.group}")
-            .setView(Ui.scroll(this, body))
-            .setPositiveButton("Abrir grupo") { _, _ ->
-                RadarDb.get(this).setStatus(o.id, if (o.status == "NUEVA") "REVISADA" else o.status)
-                startActivity(Intent(this, OpenChatActivity::class.java).putExtra("group", o.group))
+    // ---------- barra de estado ----------
+    private fun statusBar(prefs: Prefs, unseen: Int): View {
+        val access = Watchdog.hasAccess(this)
+        val connected = WhatsAppListener.connected
+        val (state, color) = when {
+            !access -> "RADAR CIEGO" to Ui.RED
+            prefs.paused -> "EN PAUSA" to Ui.ORANGE
+            !connected -> "RECONECTANDO" to Ui.ORANGE
+            unseen > 0 -> "ACTIVO · $unseen SIN VER" to Ui.GOLD
+            else -> "ACTIVO · AL DÍA" to Ui.GOLD
+        }
+        val bar = Ui.row(this).apply {
+            setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10))
+            background = Ui.rounded(if (!access) Ui.alpha(Ui.RED, 0.12f) else Ui.SURFACE, Ui.dpf(context, 18f),
+                Ui.alpha(color, if (!access) 0.8f else 0.35f), 2)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(context, 4) }
+        }
+        bar.addView(RadarView(this).apply {
+            tint = color; running = access && !prefs.paused
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 38), Ui.dp(context, 38))
+        })
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(context, 12), 0, Ui.dp(context, 8), 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        col.addView(Ui.label(this, state, color, 10f))
+        col.addView(Ui.text(this, if (!access) "No está leyendo WhatsApp. Tocá acá para darle acceso."
+            else "Último mensaje ${Ui.ago(prefs.lastSeenAt)} · ${fmt(prefs.readToday())} leídos hoy", 12f,
+            if (!access) Ui.TEXT else Ui.MUTED).apply { setPadding(0, Ui.dp(context, 3), 0, 0) })
+        bar.addView(col)
+        if (!access) {
+            Ui.clickable(bar, Ui.dpf(this, 18f)) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            Ui.pulse(bar)
+        } else {
+            bar.addView(Ui.iconButton(this, if (prefs.paused) "▶" else "❚❚", 13f) {
+                prefs.paused = !prefs.paused; render()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 36), Ui.dp(context, 36))
+                if (prefs.paused) { setTextColor(Ui.BG); background = Ui.rounded(Ui.ORANGE, Ui.dpf(context, 18f)) }
+            })
+        }
+        return bar
+    }
+
+    // ---------- lo que queda sin ver ----------
+    private val lastCounts = HashMap<String, Int>()
+
+    private fun unseenTiles(counts: Map<String, Int>): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrap.addView(Ui.sectionTitle(this, "Sin ver"))
+        val row = Ui.row(this)
+        listOf(
+            Triple("SPOTTER", "◎", Ui.GOLD), Triple("ALTA", "▲", Ui.RED),
+            Triple("MEDIA", "◆", Ui.ORANGE), Triple("BAJA", "●", Ui.YELLOW),
+        ).forEachIndexed { i, (key, glyph, color) ->
+            val n = counts[key] ?: 0
+            val selected = filter == "P:$key"
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, Ui.dp(context, 12), 0, Ui.dp(context, 10))
+                background = Ui.rounded(if (selected) Ui.alpha(color, 0.16f) else Ui.SURFACE, Ui.dpf(context, 16f),
+                    when { selected -> color; n > 0 -> Ui.alpha(color, 0.5f); else -> Ui.BORDER }, if (selected) 3 else 2)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < 3) rightMargin = Ui.dp(context, 8) }
             }
-            .setNeutralButton("Descartar") { _, _ -> RadarDb.get(this).setStatus(o.id, "DESCARTADA"); render() }
-            .setNegativeButton("Me interesa") { _, _ -> RadarDb.get(this).setStatus(o.id, "INTERESA"); render() }
-            .create()
-        dlg.show()
+            val icon = Ui.text(this, glyph, 14f, if (n > 0) color else Ui.FAINT).apply { gravity = android.view.Gravity.CENTER }
+            tile.addView(icon)
+            val num = Ui.text(this, n.toString(), 30f, if (n > 0) color else Ui.FAINT).apply {
+                typeface = Ui.spartan(context, 700); includeFontPadding = false
+                gravity = android.view.Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(context, 4) }
+            }
+            tile.addView(num)
+            tile.addView(Ui.label(this, if (key == "SPOTTER") "Spotter" else key.lowercase(), Ui.MUTED, 8.5f).apply {
+                gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(context, 5), 0, 0)
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            })
+            // número que baja en vivo cuando ves oportunidades
+            val before = lastCounts[key]
+            if (before != null && before != n) Ui.countTo(num, before, n)
+            lastCounts[key] = n
+            if (n > 0) Ui.breathe(icon)
+            Ui.clickable(tile, Ui.dpf(this, 16f)) {
+                filter = if (selected) null else "P:$key"; animateList = true; render()
+            }
+            row.addView(tile)
+        }
+        wrap.addView(row)
+        return wrap
+    }
+
+
+    // ---------- accesos rápidos ----------
+    private fun actions(db: RadarDb): View {
+        val nSug = db.suggestions().size
+        val row = Ui.row(this).apply { setPadding(0, Ui.dp(context, 14), 0, 0) }
+        fun tile(glyph: String, lbl: String, badge: Int, last: Boolean = false, go: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(Ui.dp(context, 6), Ui.dp(context, 14), Ui.dp(context, 6), Ui.dp(context, 12))
+            background = Ui.rounded(Ui.SURFACE, Ui.dpf(context, 16f), if (badge > 0) Ui.alpha(Ui.GOLD, 0.6f) else Ui.BORDER, 2)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (!last) rightMargin = Ui.dp(context, 8)
+            }
+            addView(Ui.text(context, glyph, 20f, Ui.GOLD).apply { gravity = Gravity.CENTER })
+            addView(Ui.text(context, lbl, 12.5f, Ui.TEXT).apply {
+                typeface = Ui.spartan(context, 600); gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, Ui.dp(context, 4), 0, 0)
+            })
+            if (badge > 0) addView(Ui.chip(context, "$badge nuevas", Ui.GOLD, filled = true, size = 9.5f).apply {
+                (layoutParams ?: LinearLayout.LayoutParams(-2, -2)).let { lp -> layoutParams = lp }
+                setPadding(Ui.dp(context, 7), Ui.dp(context, 1), Ui.dp(context, 7), Ui.dp(context, 1))
+            })
+            Ui.clickable(this, Ui.dpf(context, 16f)) { go() }
+        }
+        row.addView(tile("◎", "Palabras", 0) { startActivity(Intent(this, KeywordsActivity::class.java)) })
+        row.addView(tile("✦", "Marcas nuevas", nSug) { startActivity(Intent(this, SuggestionsActivity::class.java)) })
+        row.addView(tile("⌕", "Probar", 0, last = true) { tryMessage() })
+        return row
+    }
+
+    // ---------- tarjeta de oportunidad ----------
+    private fun itemView(o: Opportunity): View {
+        val color = if (o.spotter) Ui.GOLD else Ui.priorityColor(o.priority)
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = Ui.rounded(Ui.SURFACE, Ui.dpf(context, 18f),
+                if (o.spotter) Ui.alpha(Ui.GOLD, 0.55f) else Ui.BORDER, if (o.spotter) 3 else 2)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = Ui.dp(context, 10) }
+            if (o.status == "DESCARTADA") tag = "dim"
+            alpha = if (o.status == "DESCARTADA") 0.45f else 1f
+        }
+        // barra de color a la izquierda
+        outer.addView(View(this).apply {
+            background = Ui.rounded(color, Ui.dpf(context, 4f))
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 4), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                setMargins(Ui.dp(context, 8), Ui.dp(context, 14), 0, Ui.dp(context, 14))
+            }
+        })
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(context, 12), Ui.dp(context, 14), Ui.dp(context, 16), Ui.dp(context, 14))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        c.addView(Ui.row(this).apply {
+            addView(Ui.chip(context, if (o.spotter) "🎯 SPOTTER" else o.priority, color, filled = true))
+            addView(Ui.text(context, o.group, 14.5f, Ui.TEXT).apply {
+                typeface = Ui.spartan(context, 700); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                setPadding(Ui.dp(context, 8), 0, Ui.dp(context, 8), 0)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (o.status == "NUEVA") addView(View(context).apply {
+                background = Ui.rounded(Ui.GOLD, 100f)
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 7), Ui.dp(context, 7)).apply { rightMargin = Ui.dp(context, 6) }
+            })
+            addView(Ui.text(context, Ui.ago(o.time), 11.5f, Ui.MUTED))
+        })
+        val sender = o.sender?.takeIf { it != o.group }
+        if (sender != null) c.addView(Ui.text(this, sender, 12f, Ui.MUTED).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 6), 0, 0)
+        })
+        val textRow = Ui.row(this).apply { gravity = Gravity.TOP }
+        textRow.addView(Ui.text(this, o.text, 14f, Ui.TEXT).apply {
+            maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 10))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        com.gorditaancha.radar.service.Photos.load(o.photo)?.let { bmp ->
+            textRow.addView(Ui.photo(this, bmp, 64, 12f).apply {
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 64), Ui.dp(context, 64)).apply {
+                    leftMargin = Ui.dp(context, 10); topMargin = Ui.dp(context, 8)
+                }
+            })
+        }
+        c.addView(textRow)
+        val tags = FlowLayout(this)
+        o.detected.split(" + ").filter { it.isNotBlank() }.forEach { tags.addView(Ui.chip(this, it, Ui.CHROME, size = 10f)) }
+        val also = o.alsoIn?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        if (also.isNotEmpty()) tags.addView(Ui.chip(this, "↻ +${also.size} grupos", Ui.MUTED, size = 10f))
+        if (o.status != "NUEVA") tags.addView(Ui.chip(this, Ui.statusLabel(o.status), Ui.statusColor(o.status), size = 10f))
+        c.addView(tags)
+        outer.addView(c)
+        Ui.clickable(outer, Ui.dpf(this, 18f)) {
+            startActivity(Intent(this, OpportunityActivity::class.java).putExtra("id", o.id))
+        }
+        return outer
+    }
+
+    private fun empty(): View = Ui.card(this, 24).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        val upToDate = filter?.startsWith("P:") == true || filter == "NUEVA"
+        val badge = Ui.text(context, if (upToDate) "✓" else "◎", 26f, if (upToDate) Ui.BG else Ui.GOLD).apply {
+            gravity = Gravity.CENTER
+            background = if (upToDate) Ui.rounded(Ui.GOLD, Ui.dpf(context, 30f)) else Ui.rounded(Ui.alpha(Ui.GOLD, 0.1f), Ui.dpf(context, 30f), Ui.alpha(Ui.GOLD, 0.5f), 2)
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 60), Ui.dp(context, 60)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        }
+        addView(badge)
+        Ui.popIn(badge)
+        addView(Ui.text(context, when {
+            upToDate -> "Estás al día"
+            filter == "SPOTTER" -> "Todavía nada de Spotter"
+            filter == null -> "Todavía no hay oportunidades"
+            else -> "Nada por acá"
+        }, 17f, Ui.TEXT).apply { typeface = Ui.spartan(context, 700); gravity = Gravity.CENTER; setPadding(0, Ui.dp(context, 12), 0, 0) })
+        addView(Ui.text(context, when {
+            upToDate -> "No te queda nada sin ver. Cuando aparezca algo, te aviso."
+            filter == "SPOTTER" -> "Cargá tus palabras más importantes en Palabras › Spotter."
+            filter == null -> "El radar avisa apenas aparezca algo."
+            else -> ""
+        }, 13f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(context, 4), 0, 0) })
     }
 
     /** Pegás un mensaje y ves qué haría el radar: ideal para ajustar palabras. */
     private fun tryMessage() {
         val input = Ui.input(this, "", "Pegá acá un mensaje de un grupo", multiline = true)
-        val box = Ui.column(this, 20).apply { addView(input) }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("Probar un mensaje")
-            .setView(box)
-            .setPositiveButton("Analizar") { _, _ ->
-                val prefs = Prefs(this)
-                val a = Detector(RadarDb.get(this).keywords(), prefs.thresholds).analyze(input.text.toString())
-                val res = if (a.isOpportunity) "Prioridad ${a.priority.label} (${a.score} pts)\n\n${a.reasons.joinToString("\n")}"
-                else "No es oportunidad (${a.score} pts).\n\n${a.reasons.joinToString("\n").ifBlank { "No encontró palabras conocidas." }}"
-                AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle("Resultado").setMessage(res).setPositiveButton("OK", null).show()
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
+        val result = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val box = Ui.column(this, 20).apply {
+            addView(Ui.chromeText(context, "PROBAR MENSAJE", 15f).apply { setPadding(0, 0, 0, Ui.dp(context, 12)) })
+            addView(input); addView(result)
+        }
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_NoActionBar)
+            .setView(Ui.scroll(this, box)).create()
+        box.addView(Ui.row(this).apply {
+            addView(Ui.button(context, "Analizar", true) {
+                val a = Detector(RadarDb.get(context).keywords(), Prefs(context).thresholds).analyze(input.text.toString())
+                result.removeAllViews()
+                val color = when { a.spotter -> Ui.GOLD; a.isOpportunity -> Ui.priorityColor(a.priority.label); else -> Ui.FAINT }
+                result.addView(Ui.row(context).apply {
+                    addView(Ui.chip(context, when { a.spotter -> "🎯 SPOTTER"; a.isOpportunity -> a.priority.label; else -> "NO AVISA" },
+                        color, filled = true, size = 12f))
+                    addView(Ui.text(context, "  ${a.score} pts", 14f, Ui.MUTED))
+                })
+                result.addView(Ui.text(context, a.reasons.joinToString("\n").ifBlank { "No encontró palabras conocidas." }, 13f, Ui.TEXT)
+                    .apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 10)) })
+            })
+            addView(Ui.button(context, "Cerrar") { dlg.dismiss() })
+        })
+        dlg.window?.setBackgroundDrawable(Ui.rounded(Ui.SURFACE, Ui.dpf(this, 22f), Ui.BORDER, 2))
+        dlg.show()
     }
+
+    private fun fmt(n: Int) = String.format(java.util.Locale("es", "AR"), "%,d", n)
 }

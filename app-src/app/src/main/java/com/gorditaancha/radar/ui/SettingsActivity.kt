@@ -28,8 +28,24 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        val root = Ui.column(this)
-        root.addView(Ui.title(this, "AJUSTES"))
+        val root = Ui.column(this, 18)
+        root.addView(Ui.topBar(this, "AJUSTES"))
+
+        // --- sonidos ---
+        val snd = Ui.card(this)
+        snd.addView(Ui.text(this, "Sonido de cada alerta", 15f, Ui.GOLD, true))
+        snd.addView(Ui.text(this, "Elegí un sonido distinto para cada tipo y vas a saber qué es sin mirar el celu. " +
+            "Tocá uno y en la pantalla que se abre entrá a \"Sonido\".", 13f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(context, 10)) })
+        Alerts.createChannels(this)
+        snd.addView(FlowLayout(this).apply {
+            Alerts.USER_CHANNELS.forEach { (id, label) ->
+                addView(Ui.button(context, label, id == Alerts.CH_SPOTTER) {
+                    startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, id))
+                })
+            }
+        })
+        root.addView(snd)
 
         // --- batería ---
         val bat = Ui.card(this)
@@ -134,13 +150,49 @@ class SettingsActivity : Activity() {
         })
         root.addView(up)
 
+        // --- respaldo ---
+        val bk = Ui.card(this)
+        bk.addView(Ui.text(this, "Copia de seguridad", 15f, Ui.GOLD, true))
+        bk.addView(Ui.text(this, "Guardá tus palabras, grupos excluidos y ajustes en un archivo (por ejemplo en Drive). " +
+            "Si formateás o cambiás de celu, lo importás y queda todo como estaba. No incluye mensajes.", 13f, Ui.MUTED)
+            .apply { setPadding(0, 0, 0, Ui.dp(context, 10)) })
+        bk.addView(Ui.row(this).apply {
+            addView(Ui.button(context, "Exportar", true) {
+                val name = "radar-ga-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".json"
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, name), REQ_EXPORT)
+            })
+            addView(Ui.button(context, "Importar") {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), REQ_IMPORT)
+            })
+        })
+        root.addView(bk)
+
         // --- permisos ---
         root.addView(Ui.button(this, "Acceso a notificaciones del sistema") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
         root.addView(Ui.text(this, "Radar · todo se procesa dentro de este celular. La app nunca escribe en WhatsApp.", 11f, Ui.MUTED))
-        setContentView(Ui.scroll(this, root))
+        Ui.screen(this, Ui.scroll(this, root))
     }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        val msg = try {
+            when (requestCode) {
+                REQ_EXPORT -> { com.gorditaancha.radar.data.Backup.write(this, uri); "Copia guardada ✓" }
+                REQ_IMPORT -> com.gorditaancha.radar.data.Backup.read(this, uri) + " ✓"
+                else -> return
+            }
+        } catch (e: Exception) { "No pude: ${e.message}" }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        if (requestCode == REQ_IMPORT) recreate()
+    }
+
+    companion object { private const val REQ_EXPORT = 31; private const val REQ_IMPORT = 32 }
 
     @SuppressLint("BatteryLife")
     private fun askBattery() {

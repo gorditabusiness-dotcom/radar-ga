@@ -26,8 +26,14 @@ class WhatsAppListener : NotificationListenerService() {
 
     private val worker = Executors.newSingleThreadExecutor()
 
-    override fun onListenerConnected() { connected = true; Log.i(TAG, "conectado") }
-    override fun onListenerDisconnected() { connected = false; Log.w(TAG, "desconectado") }
+    override fun onListenerConnected() {
+        connected = true; Log.i(TAG, "conectado")
+        Watchdog.schedule(applicationContext); Watchdog.clear(applicationContext)
+    }
+    override fun onListenerDisconnected() {
+        connected = false; Log.w(TAG, "desconectado")
+        Watchdog.rebind(applicationContext); Watchdog.checkSoon(applicationContext)
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in PACKAGES) return
@@ -64,7 +70,9 @@ class WhatsAppListener : NotificationListenerService() {
                 // en grupos, un mensaje sin autor es tuyo: no se analiza
                 if (isGroup && sender == null) return@mapNotNull null
                 val time = b.getLong("time").takeIf { it > 0 } ?: System.currentTimeMillis()
-                IncomingMessage(group, sender ?: group, text, time, isGroup)
+                val type = b.getString("type").orEmpty()
+                val uri = (b.getParcelable("uri") as? android.net.Uri)?.takeIf { type.startsWith("image/") }
+                IncomingMessage(group, sender ?: group, text, time, isGroup, imageUri = uri)
             }
         }
 
@@ -73,7 +81,8 @@ class WhatsAppListener : NotificationListenerService() {
             ?.toString()?.takeIf { it.isNotBlank() } ?: return emptyList()
         if (title.isBlank() || title.equals("WhatsApp", true) || title.equals("WhatsApp Business", true)) return emptyList()
         val parsed = TitleParser.parse(title)
-        return if (parsed != null) listOf(IncomingMessage(parsed.first, parsed.second, text, n.`when`, true))
-        else listOf(IncomingMessage(title, title, text, n.`when`, false))
+        val pic = ex.getParcelable(Notification.EXTRA_PICTURE) as? android.graphics.Bitmap
+        return if (parsed != null) listOf(IncomingMessage(parsed.first, parsed.second, text, n.`when`, true, picture = pic))
+        else listOf(IncomingMessage(title, title, text, n.`when`, false, picture = pic))
     }
 }
