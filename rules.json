@@ -1,6 +1,6 @@
 {
- "version": 3,
- "note": "todas las palabras de Iván avisan solas; drops/preventa ALTA",
+ "version": 4,
+ "note": "true religion y rock revival pasan a ALTA; Spotter listo para v0.3",
  "keywords": {
   "ARCHIVE": [
    "dior homme",
@@ -56,7 +56,9 @@
    "nuevo drop",
    "preventa",
    "preventa activa",
-   "pre venta"
+   "pre venta",
+   "true religion",
+   "rock revival"
   ],
   "BRAND": [
    "jnco",
@@ -73,7 +75,6 @@
    "avirex",
    "ed hardy",
    "affliction",
-   "true religion",
    "juicy couture",
    "evisu",
    "christian audigier",
@@ -126,7 +127,6 @@
    "raw blue",
    "xtreme couture",
    "mma elite",
-   "rock revival",
    "unltd",
    "metal mulisha",
    "quicksilver",
@@ -339,6 +339,18 @@
    "reventa china",
    "ya vendido",
    "vendido"
+  ],
+  "SPOTTER": [
+   "drop",
+   "drops",
+   "dropcito",
+   "dropsito",
+   "dropeando",
+   "dropeo",
+   "nuevo drop",
+   "preventa",
+   "true religion",
+   "rock revival"
   ]
  },
  "thresholds": {
