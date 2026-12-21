@@ -49,4 +49,13 @@ class V04Test {
         assertTrue(down.priority.ordinal > base.priority.ordinal)
         assertTrue(up.reasons.any { it.startsWith("Tu ajuste") })
     }
+
+    @Test fun reaccionesYCrucesNoAvisan() {
+        val det = Detector(DefaultKeywords.all())
+        assertEquals(Priority.NINGUNA, det.analyze("Reaccionó con 👍 a: \"Vendo JNCO original talle 34\"").priority)
+        assertEquals(Priority.NINGUNA, det.analyze("Reacted ❤️ to: \"Vendo JNCO original talle 34\"").priority)
+        assertEquals(Priority.NINGUNA, det.analyze("❌ VENDIDO ❌ jean JNCO talle 34").priority)
+        assertEquals(Priority.NINGUNA, det.analyze("Baggy Evisu 🚫 ya no está").priority)
+        assertTrue(det.analyze("Vendo JNCO original talle 34").isOpportunity)
+    }
 }

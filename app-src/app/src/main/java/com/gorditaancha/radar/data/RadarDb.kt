@@ -116,6 +116,8 @@ class RadarDb private constructor(private val ctx: Context) :
         if (oldVersion < 5) {
             // v0.5: botones ▲ ▼ por palabra
             db.execSQL("CREATE TABLE IF NOT EXISTS kw_weight(term TEXT PRIMARY KEY, pts INTEGER)")
+            // limpiar alertas viejas que eran reacciones ("Reaccionó con ❌ a: ...")
+            db.execSQL("DELETE FROM opportunities WHERE text LIKE 'Reaccion%' OR text LIKE 'Reacted%' OR text LIKE 'Ha reaccionado%'")
         }
     }
 

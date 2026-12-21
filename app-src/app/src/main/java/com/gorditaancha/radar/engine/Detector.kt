@@ -66,10 +66,22 @@ class Detector(
     /** Términos conocidos (para que el descubrimiento no sugiera lo que ya está cargado). */
     val knownTerms: Set<String> = compiled.flatMap { it.normalized.split(' ') + it.normalized }.toSet()
 
+    companion object {
+        val CROSS_EMOJIS = listOf("❌", "✖", "🚫", "⛔", "❎", "✖️")
+        private val REACTION = Regex("^\\s*(reaccion[oó]|ha reaccionado|reacted|reagiu)(\\s|:|$)", RegexOption.IGNORE_CASE)
+        fun isReaction(raw: String) = REACTION.containsMatchIn(raw)
+    }
+
     private val strongIntent = setOf("liquido", "liquidacion", "remato", "remate", "urgente", "oportunidad", "regalado")
     private val priceRegex = Regex("(\\$\\s?\\d[\\d.]*|\\d[\\d.]*\\s?(mil|k|lucas|pesos|usd|dolares|dls))(?![a-z])")
 
     fun analyze(raw: String): Analysis {
+        // Reacciones de WhatsApp ("Reaccionó con ❌ a: «...»") repiten el texto viejo: no son publicaciones nuevas
+        if (isReaction(raw)) return Analysis(0, Priority.NINGUNA, emptyList(), listOf("Es una reacción, no un mensaje nuevo"), null)
+        // ❌ 🚫 ✖ ⛔ en grupos de venta = vendido / no va
+        val crossed = CROSS_EMOJIS.filter { raw.contains(it) }
+        if (crossed.isNotEmpty()) return Analysis(0, Priority.NINGUNA, emptyList(),
+            listOf("Exclusión: marcado con ${crossed.joinToString("")} (vendido / no va)"), null)
         val text = Text.normalize(raw)
         if (text.isBlank()) return Analysis(0, Priority.NINGUNA, emptyList(), emptyList(), null)
         val matches = mutableListOf<Match>()
