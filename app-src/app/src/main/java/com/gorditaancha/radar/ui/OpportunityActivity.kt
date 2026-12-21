@@ -102,6 +102,19 @@ class OpportunityActivity : Activity() {
         }
         root.addView(score)
 
+        // --- subir / bajar palabras de este mensaje ---
+        val terms = o.terms?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+        if (terms.isNotEmpty()) {
+            val db = RadarDb.get(this)
+            val cats = db.keywords().groupBy { it.term }.mapValues { e -> e.value.first().category.label }
+            val tune = Ui.card(this)
+            tune.addView(Ui.label(this, "¿Te importan más o menos?"))
+            tune.addView(Ui.text(this, "▲ suma 10 puntos a esa palabra en todos los mensajes, ▼ resta 10. Se aplica al toque.",
+                12f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 6)) })
+            terms.forEach { t -> tune.addView(tunerRow(this, t, cats[t])) }
+            root.addView(tune)
+        }
+
         root.addView(Ui.text(this, "Tip: WhatsApp abre el grupo abajo de todo. Al tocar Abrir te copio un pedazo del " +
             "mensaje: en el chat tocá ⋮ › Buscar y pegalo para ir directo.", 12f, Ui.MUTED).apply {
             setPadding(Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 130))

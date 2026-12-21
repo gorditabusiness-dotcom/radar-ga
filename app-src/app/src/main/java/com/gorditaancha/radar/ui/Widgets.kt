@@ -230,3 +230,39 @@ class SwipeCard(ctx: Context, private val card: View, private val onLeft: () -> 
         a.start()
     }
 }
+
+/** Renglón para subir o bajar el peso de una palabra: "jnco   ▼  +10  ▲". Se guarda al instante. */
+fun tunerRow(ctx: Context, term: String, note: String? = null, onChange: (Int) -> Unit = {}): View {
+    val db = com.gorditaancha.radar.data.RadarDb.get(ctx)
+    val row = Ui.row(ctx).apply { setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6)) }
+    val col = android.widget.LinearLayout(ctx).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+    }
+    col.addView(Ui.text(ctx, term, 15.5f, Ui.TEXT).apply { typeface = Ui.spartan(ctx, 600) })
+    if (note != null) col.addView(Ui.text(ctx, note, 11.5f, Ui.MUTED))
+    row.addView(col)
+    val value = Ui.text(ctx, "", 14f, Ui.MUTED).apply {
+        typeface = Ui.spartan(ctx, 700); gravity = android.view.Gravity.CENTER
+        layoutParams = android.widget.LinearLayout.LayoutParams(Ui.dp(ctx, 52), -2)
+    }
+    fun show(v: Int) {
+        value.text = when { v > 0 -> "+$v"; v < 0 -> "$v"; else -> "0" }
+        value.setTextColor(when { v > 0 -> Ui.GREEN; v < 0 -> Ui.RED; else -> Ui.FAINT })
+    }
+    show(db.weight(term))
+    fun btn(glyph: String, color: Int, delta: Int) = Ui.iconButton(ctx, glyph, 13f) {
+        val v = db.nudge(term, delta)
+        com.gorditaancha.radar.service.Radar.reload()
+        show(v); onChange(v)
+        value.scaleX = 1.3f; value.scaleY = 1.3f
+        value.animate().scaleX(1f).scaleY(1f).setDuration(250).start()
+    }.apply {
+        setTextColor(color)
+        layoutParams = android.widget.LinearLayout.LayoutParams(Ui.dp(ctx, 38), Ui.dp(ctx, 38))
+    }
+    row.addView(btn("▼", Ui.RED, -10))
+    row.addView(value)
+    row.addView(btn("▲", Ui.GREEN, 10))
+    return row
+}

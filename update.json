@@ -2,5 +2,5 @@
  "versionCode": 8,
  "versionName": "0.5.0",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Deslizá las tarjetas: ← descarta (con Deshacer), → abre. Mensaje casi completo en la tarjeta. Las descartadas ya no aparecen en Todas."
+ "notes": "Deslizá las tarjetas: ← descarta (con Deshacer), → abre. Botones ▲ ▼ para subir o bajar cualquier palabra. Mensaje casi completo en la tarjeta."
 }

@@ -34,6 +34,7 @@ object Backup {
                 .put("includeChats", prefs.includeChats)
                 .put("thresholds", JSONObject().put("alta", t.alta).put("media", t.media).put("baja", t.baja)))
             .put("suggestions", JSONObject(db.resolvedSuggestions() as Map<*, *>))
+            .put("weights", JSONObject(db.weights() as Map<*, *>))
             .toString(2)
     }
 
@@ -61,6 +62,7 @@ object Backup {
             }
         }
         j.optJSONObject("suggestions")?.let { s -> s.keys().forEach { db.setSuggestionState(it, s.optString(it)) } }
+        j.optJSONObject("weights")?.let { w -> w.keys().forEach { k -> db.nudge(k, w.optInt(k) - db.weight(k)) } }
         Radar.reload()
         return "$words palabras importadas"
     }

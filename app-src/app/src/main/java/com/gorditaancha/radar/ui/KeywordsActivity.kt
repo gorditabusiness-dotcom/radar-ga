@@ -28,7 +28,7 @@ class KeywordsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = Ui.column(this, 18)
-        root.addView(Ui.topBar(this, "PALABRAS", "Tocá una palabra para borrarla"))
+        root.addView(Ui.topBar(this, "PALABRAS", "Tocá una palabra para subirla, bajarla o borrarla"))
         val search = Ui.input(this, "", "🔍  Buscar una palabra…")
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -46,9 +46,12 @@ class KeywordsActivity : Activity() {
         render()
     }
 
+    private var weights: Map<String, Int> = emptyMap()
+
     private fun render() {
         list.removeAllViews()
         val db = RadarDb.get(this)
+        weights = db.weights()
         for (cat in Category.entries) {
             val all = db.keywords(cat)
             val words = if (query.isBlank()) all else all.filter { it.contains(query) }
@@ -111,19 +114,27 @@ class KeywordsActivity : Activity() {
         return card
     }
 
-    private fun wordChip(cat: Category, w: String, accent: Int): View = Ui.chip(this, "$w  ×", accent, size = 13f).apply {
+    private fun wordChip(cat: Category, w: String, accent: Int): View = Ui.chip(this,
+        w + (weights[w]?.takeIf { it != 0 }?.let { if (it > 0) "  ▲$it" else "  ▼${-it}" } ?: ""), accent, size = 13f).apply {
         setPadding(Ui.dp(context, 12), Ui.dp(context, 6), Ui.dp(context, 10), Ui.dp(context, 6))
         typeface = Ui.spartan(context, 500)
         setOnClickListener {
-            val b = AlertDialog.Builder(this@KeywordsActivity, android.R.style.Theme_Material_Dialog_Alert)
-                .setMessage("¿Qué hacemos con \"$w\"?")
-                .setPositiveButton("Borrar") { _, _ -> RadarDb.get(this@KeywordsActivity).removeKeyword(cat, w); Radar.reload(); render() }
-                .setNegativeButton("Cancelar", null)
-            if (cat != Category.SPOTTER && cat != Category.NEGATIVE) b.setNeutralButton("Pasar a Spotter") { _, _ ->
-                val db = RadarDb.get(this@KeywordsActivity); db.removeKeyword(cat, w); db.addKeyword(Category.SPOTTER, w)
-                Radar.reload(); render()
-            }
-            b.show()
+            val ctx = this@KeywordsActivity
+            val box = Ui.column(ctx, 20)
+            box.addView(tunerRow(ctx, w, cat.label) { render() })
+            box.addView(Ui.text(ctx, "▲ suma 10 puntos cada vez que aparece, ▼ resta 10.", 12f, Ui.MUTED)
+                .apply { setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 14)) })
+            val dlg = AlertDialog.Builder(ctx, android.R.style.Theme_Material_Dialog_NoActionBar).setView(box).create()
+            box.addView(FlowLayout(ctx).apply {
+                if (cat != Category.SPOTTER && cat != Category.NEGATIVE) addView(Ui.button(ctx, "🎯 Pasar a Spotter") {
+                    val db = RadarDb.get(ctx); db.removeKeyword(cat, w); db.addKeyword(Category.SPOTTER, w)
+                    Radar.reload(); dlg.dismiss(); render()
+                })
+                addView(Ui.button(ctx, "Borrar") { RadarDb.get(ctx).removeKeyword(cat, w); Radar.reload(); dlg.dismiss(); render() })
+                addView(Ui.button(ctx, "Listo", true) { dlg.dismiss() })
+            })
+            dlg.window?.setBackgroundDrawable(Ui.rounded(Ui.SURFACE, Ui.dpf(ctx, 22f), Ui.BORDER, 2))
+            dlg.show()
         }
     }
 

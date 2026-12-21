@@ -50,7 +50,7 @@ object Radar {
     fun reload() { detector = null }
 
     fun detector(ctx: Context): Detector =
-        detector ?: Detector(RadarDb.get(ctx).keywords(), Prefs(ctx).thresholds).also { detector = it }
+        detector ?: Detector(RadarDb.get(ctx).keywords(), Prefs(ctx).thresholds, RadarDb.get(ctx).weights()).also { detector = it }
 
     fun process(ctx: Context, m: IncomingMessage) {
         val prefs = Prefs(ctx)

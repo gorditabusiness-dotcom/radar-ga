@@ -49,7 +49,7 @@ data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val 
  * El resto de los mensajes de los grupos NO se guarda.
  */
 class RadarDb private constructor(private val ctx: Context) :
-    SQLiteOpenHelper(ctx, "radar.db", null, 4), SeenStore {
+    SQLiteOpenHelper(ctx, "radar.db", null, 5), SeenStore {
 
     companion object {
         @Volatile private var instance: RadarDb? = null
@@ -66,6 +66,7 @@ class RadarDb private constructor(private val ctx: Context) :
             time INTEGER, grp TEXT, sender TEXT, text TEXT, score INTEGER, priority TEXT,
             detected TEXT, reasons TEXT, status TEXT DEFAULT 'NUEVA', alerted INTEGER, spotter INTEGER DEFAULT 0,
             text_hash TEXT, also_in TEXT, photo TEXT, phone TEXT, terms TEXT, fb INTEGER DEFAULT 0)""")
+        db.execSQL("CREATE TABLE kw_weight(term TEXT PRIMARY KEY, pts INTEGER)")
         db.execSQL("CREATE TABLE taste(k TEXT PRIMARY KEY, likes INTEGER DEFAULT 0, dislikes INTEGER DEFAULT 0, last INTEGER)")
         db.execSQL("CREATE INDEX opp_hash ON opportunities(text_hash)")
         db.execSQL("CREATE TABLE seen(k TEXT PRIMARY KEY, t INTEGER)")
@@ -111,6 +112,10 @@ class RadarDb private constructor(private val ctx: Context) :
             db.execSQL("ALTER TABLE opportunities ADD COLUMN terms TEXT")
             db.execSQL("ALTER TABLE opportunities ADD COLUMN fb INTEGER DEFAULT 0")
             db.execSQL("CREATE TABLE IF NOT EXISTS taste(k TEXT PRIMARY KEY, likes INTEGER DEFAULT 0, dislikes INTEGER DEFAULT 0, last INTEGER)")
+        }
+        if (oldVersion < 5) {
+            // v0.5: botones ▲ ▼ por palabra
+            db.execSQL("CREATE TABLE IF NOT EXISTS kw_weight(term TEXT PRIMARY KEY, pts INTEGER)")
         }
     }
 
@@ -204,6 +209,22 @@ class RadarDb private constructor(private val ctx: Context) :
         if (group == o.group || group in groups) return
         writableDatabase.update("opportunities", ContentValues().apply { put("also_in", (groups + group).joinToString("\n")) },
             "id=?", arrayOf(id.toString()))
+    }
+
+    // ---------- ajuste manual por palabra (▲ ▼) ----------
+    fun weights(): Map<String, Int> = readableDatabase.rawQuery("SELECT term, pts FROM kw_weight WHERE pts!=0", null).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), c.getInt(1)) }
+    }
+
+    fun weight(term: String): Int = readableDatabase.rawQuery("SELECT pts FROM kw_weight WHERE term=?", arrayOf(term))
+        .use { if (it.moveToNext()) it.getInt(0) else 0 }
+
+    /** Sube o baja de a 10 puntos, entre -40 y +40. Devuelve el valor nuevo. */
+    fun nudge(term: String, delta: Int): Int {
+        val v = (weight(term) + delta).coerceIn(-40, 40)
+        writableDatabase.insertWithOnConflict("kw_weight", null, ContentValues().apply { put("term", term); put("pts", v) },
+            SQLiteDatabase.CONFLICT_REPLACE)
+        return v
     }
 
     // ---------- gustos ----------

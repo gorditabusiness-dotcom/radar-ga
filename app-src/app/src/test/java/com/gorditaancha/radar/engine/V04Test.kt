@@ -38,4 +38,15 @@ class V04Test {
         assertEquals(b.score + 8, boosted.score)
         assertTrue(boosted.reasons.last().startsWith("Tus gustos"))
     }
+
+    @Test fun ajusteManualSubeYBaja() {
+        val msg = "Vendo jean JNCO talle 34"
+        val base = Detector(DefaultKeywords.all()).analyze(msg)
+        val up = Detector(DefaultKeywords.all(), weights = mapOf("jnco" to 20)).analyze(msg)
+        val down = Detector(DefaultKeywords.all(), weights = mapOf("jnco" to -40)).analyze(msg)
+        assertEquals(base.score + 20, up.score)
+        assertEquals(base.score - 40, down.score)
+        assertTrue(down.priority.ordinal > base.priority.ordinal)
+        assertTrue(up.reasons.any { it.startsWith("Tu ajuste") })
+    }
 }

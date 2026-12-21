@@ -420,7 +420,7 @@ class MainActivity : Activity() {
             .setView(Ui.scroll(this, box)).create()
         box.addView(Ui.row(this).apply {
             addView(Ui.button(context, "Analizar", true) {
-                val a = Detector(RadarDb.get(context).keywords(), Prefs(context).thresholds).analyze(input.text.toString())
+                val a = Detector(RadarDb.get(context).keywords(), Prefs(context).thresholds, RadarDb.get(context).weights()).analyze(input.text.toString())
                 result.removeAllViews()
                 val color = when { a.spotter -> Ui.GOLD; a.isOpportunity -> Ui.priorityColor(a.priority.label); else -> Ui.FAINT }
                 result.addView(Ui.row(context).apply {

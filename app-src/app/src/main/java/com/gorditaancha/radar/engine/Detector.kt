@@ -40,7 +40,15 @@ data class Thresholds(val alta: Int = 65, val media: Int = 40, val baja: Int = 2
  * El motor de detección. Recibe un mensaje y devuelve un puntaje con sus motivos.
  * Es Kotlin puro (no depende de Android) para poder probarlo en la computadora.
  */
-class Detector(keywords: List<Keyword>, private val thresholds: Thresholds = Thresholds()) {
+/**
+ * @param weights ajustes manuales por palabra (de los botones ▲ ▼): puntos que se suman o restan
+ *                cuando esa palabra aparece. No cambian si el mensaje pasa la "puerta de entrada".
+ */
+class Detector(
+    keywords: List<Keyword>,
+    private val thresholds: Thresholds = Thresholds(),
+    private val weights: Map<String, Int> = emptyMap(),
+) {
 
     private class Compiled(val kw: Keyword, val normalized: String, val regex: Regex, val words: Int)
 
@@ -129,6 +137,12 @@ class Detector(keywords: List<Keyword>, private val thresholds: Thresholds = Thr
         }
         val price = priceRegex.find(text)?.value
         if (price != null) { score += 5; reasons += "Menciona precio: $price" }
+        val tuned = dedupMatches.filter { it.category != Category.NEGATIVE }.map { it.term }.distinct()
+            .mapNotNull { t -> weights[t]?.takeIf { it != 0 }?.let { t to it } }
+        if (tuned.isNotEmpty()) {
+            score += tuned.sumOf { it.second }
+            reasons += "Tu ajuste: " + tuned.joinToString { (t, p) -> "$t ${if (p > 0) "+" else ""}$p" }
+        }
         if (n(Category.NEGATIVE) > 0) {
             score += Category.NEGATIVE.points * n(Category.NEGATIVE)
             reasons += "Exclusión: " + by[Category.NEGATIVE]!!.joinToString { it.term }
