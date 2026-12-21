@@ -11,8 +11,8 @@ android {
         applicationId = "com.gorditaancha.radar"
         minSdk = 26          // Android 8.0 o superior
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Firma fija para que cada versión nueva se instale encima de la anterior
@@ -45,7 +45,9 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {

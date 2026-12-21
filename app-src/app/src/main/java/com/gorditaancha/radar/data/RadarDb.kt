@@ -21,6 +21,7 @@ data class Opportunity(
     val reasons: String,
     val status: String,   // NUEVA, REVISADA, INTERESA, DESCARTADA
     val alerted: Boolean,
+    val spotter: Boolean = false,
 )
 
 data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val example: String)
@@ -35,8 +36,8 @@ data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val 
  *  - keywords: tus palabras clave.
  * El resto de los mensajes de los grupos NO se guarda.
  */
-class RadarDb private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx, "radar.db", null, 1), SeenStore {
+class RadarDb private constructor(private val ctx: Context) :
+    SQLiteOpenHelper(ctx, "radar.db", null, 2), SeenStore {
 
     companion object {
         @Volatile private var instance: RadarDb? = null
@@ -51,7 +52,7 @@ class RadarDb private constructor(ctx: Context) :
             category TEXT NOT NULL, term TEXT NOT NULL, UNIQUE(category, term))""")
         db.execSQL("""CREATE TABLE opportunities(id INTEGER PRIMARY KEY AUTOINCREMENT,
             time INTEGER, grp TEXT, sender TEXT, text TEXT, score INTEGER, priority TEXT,
-            detected TEXT, reasons TEXT, status TEXT DEFAULT 'NUEVA', alerted INTEGER)""")
+            detected TEXT, reasons TEXT, status TEXT DEFAULT 'NUEVA', alerted INTEGER, spotter INTEGER DEFAULT 0)""")
         db.execSQL("CREATE TABLE seen(k TEXT PRIMARY KEY, t INTEGER)")
         db.execSQL("""CREATE TABLE term_counts(term TEXT PRIMARY KEY, n INTEGER, last INTEGER,
             example TEXT, state TEXT DEFAULT 'PENDIENTE')""")
@@ -67,7 +68,22 @@ class RadarDb private constructor(ctx: Context) :
         } finally { db.endTransaction() }
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            // v0.3: categoría Spotter
+            db.execSQL("ALTER TABLE opportunities ADD COLUMN spotter INTEGER DEFAULT 0")
+            // si las reglas remotas ya traían Spotter (las bajó la versión vieja, que no la conocía), cargarlas ahora
+            runCatching {
+                val saved = ctx.getSharedPreferences("remote", Context.MODE_PRIVATE).getString("remoteKeywords", null)
+                val arr = saved?.let { org.json.JSONObject(it).optJSONArray(Category.SPOTTER.name) }
+                if (arr != null) for (i in 0 until arr.length()) {
+                    db.insertWithOnConflict("keywords", null, ContentValues().apply {
+                        put("category", Category.SPOTTER.name); put("term", arr.optString(i).trim().lowercase())
+                    }, SQLiteDatabase.CONFLICT_IGNORE)
+                }
+            }
+        }
+    }
 
     // ---------- palabras clave ----------
     fun keywords(): List<Keyword> = readableDatabase.rawQuery(
@@ -91,6 +107,10 @@ class RadarDb private constructor(ctx: Context) :
         } finally { db.endTransaction() }
     }
 
+    fun removeKeyword(cat: Category, term: String) {
+        writableDatabase.delete("keywords", "category=? AND term=?", arrayOf(cat.name, term))
+    }
+
     fun addKeyword(cat: Category, term: String) {
         writableDatabase.insertWithOnConflict("keywords", null, ContentValues().apply {
             put("category", cat.name); put("term", term.trim().lowercase())
@@ -102,22 +122,40 @@ class RadarDb private constructor(ctx: Context) :
         put("time", o.time); put("grp", o.group); put("sender", o.sender); put("text", o.text.take(1500))
         put("score", o.score); put("priority", o.priority); put("detected", o.detected)
         put("reasons", o.reasons); put("status", o.status); put("alerted", if (o.alerted) 1 else 0)
+        put("spotter", if (o.spotter) 1 else 0)
     })
 
-    fun opportunities(limit: Int = 300, filter: String? = null): List<Opportunity> {
-        val where = if (filter == null) "" else "WHERE status=?"
-        val args = if (filter == null) null else arrayOf(filter)
+    /** filter: un estado (NUEVA, INTERESA...), "SPOTTER" para solo Spotter, o null para todas. */
+    fun opportunities(limit: Int = 300, filter: String? = null, since: Long = 0): List<Opportunity> {
+        val conds = mutableListOf("time>=?")
+        val args = mutableListOf(since.toString())
+        when (filter) {
+            null -> {}
+            "SPOTTER" -> conds += "spotter=1"
+            else -> { conds += "status=?"; args += filter }
+        }
         return readableDatabase.rawQuery(
-            "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted FROM opportunities $where ORDER BY time DESC LIMIT $limit",
-            args).use { c ->
+            "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter FROM opportunities " +
+                "WHERE ${conds.joinToString(" AND ")} ORDER BY time DESC LIMIT $limit",
+            args.toTypedArray()).use { c ->
             buildList {
                 while (c.moveToNext()) add(Opportunity(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3),
-                    c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9), c.getInt(10) == 1))
+                    c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9),
+                    c.getInt(10) == 1, c.getInt(11) == 1))
             }
         }
     }
 
-    fun opportunity(id: Long) = opportunities(5000).firstOrNull { it.id == id }
+    fun opportunity(id: Long): Opportunity? = readableDatabase.rawQuery(
+        "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter FROM opportunities WHERE id=?",
+        arrayOf(id.toString())).use { c ->
+        if (!c.moveToNext()) null else Opportunity(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3),
+            c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9),
+            c.getInt(10) == 1, c.getInt(11) == 1)
+    }
+
+    fun countSpotter(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM opportunities WHERE spotter=1 AND status='NUEVA'", null)
+        .use { if (it.moveToNext()) it.getInt(0) else 0 }
 
     fun setStatus(id: Long, status: String) {
         writableDatabase.update("opportunities", ContentValues().apply { put("status", status) }, "id=?", arrayOf(id.toString()))
@@ -128,6 +166,8 @@ class RadarDb private constructor(ctx: Context) :
         val out = linkedMapOf<String, Int>()
         readableDatabase.rawQuery("SELECT priority, COUNT(*) FROM opportunities WHERE time>=? GROUP BY priority",
             arrayOf(since.toString())).use { c -> while (c.moveToNext()) out["hoy_" + c.getString(0)] = c.getInt(1) }
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM opportunities WHERE time>=? AND spotter=1", arrayOf(since.toString()))
+            .use { c -> if (c.moveToNext()) out["hoy_SPOTTER"] = c.getInt(0) }
         readableDatabase.rawQuery("SELECT status, COUNT(*) FROM opportunities GROUP BY status", null)
             .use { c -> while (c.moveToNext()) out[c.getString(0)] = c.getInt(1) }
         readableDatabase.rawQuery("SELECT grp, COUNT(*) n FROM opportunities GROUP BY grp ORDER BY n DESC LIMIT 1", null)
@@ -172,6 +212,17 @@ class RadarDb private constructor(ctx: Context) :
             put("state", if (approvedAs != null) "APROBADA" else "DESCARTADA")
         }, "term=?", arrayOf(term))
         if (approvedAs != null) addKeyword(approvedAs, term)
+    }
+
+    fun resolvedSuggestions(): Map<String, String> = readableDatabase.rawQuery(
+        "SELECT term,state FROM term_counts WHERE state!='PENDIENTE'", null).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
+    }
+
+    fun setSuggestionState(term: String, state: String) {
+        writableDatabase.insertWithOnConflict("term_counts", null, ContentValues().apply {
+            put("term", term); put("n", 0); put("last", 0); put("example", ""); put("state", state)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     // ---------- grupos excluidos ----------

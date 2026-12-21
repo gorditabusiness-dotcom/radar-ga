@@ -5,6 +5,7 @@ package com.gorditaancha.radar.engine
  * Los puntos se pueden ajustar acá sin tocar el resto del motor.
  */
 enum class Category(val label: String, val points: Int, val help: String) {
+    SPOTTER("Spotter", 80, "Lo que más te importa. Siempre es ALTA y suena con su propio sonido."),
     ARCHIVE("Diseñadores / archive", 55, "Marcas de diseñador. Una sola mención ya vale una alerta."),
     BRAND("Marcas Y2K / 2000s", 42, "Las marcas del universo dosmilero que buscás."),
     GARMENT_HOT("Prendas estrella", 20, "Las prendas que más te interesan (baggy, carpenter...)."),

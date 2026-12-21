@@ -49,6 +49,23 @@ class Prefs(ctx: Context) {
         get() = p.getLong("lastSeenAt", 0)
         set(v) = p.edit().putLong("lastSeenAt", v).apply()
 
+    var lastWatchdogProblem: String
+        get() = p.getString("wdProblem", "")!!
+        set(v) = p.edit().putString("wdProblem", v).apply()
+
+    var lastWatchdogAt: Long
+        get() = p.getLong("wdAt", 0)
+        set(v) = p.edit().putLong("wdAt", v).apply()
+
+    /** Cuántos mensajes de WhatsApp leyó hoy el radar (para el tablero). */
+    fun countRead(now: Long = System.currentTimeMillis()) {
+        val day = now / 86_400_000L
+        val same = p.getLong("readDay", -1) == day
+        p.edit().putLong("readDay", day).putInt("readToday", if (same) p.getInt("readToday", 0) + 1 else 1).apply()
+    }
+    fun readToday(now: Long = System.currentTimeMillis()): Int =
+        if (p.getLong("readDay", -1) == now / 86_400_000L) p.getInt("readToday", 0) else 0
+
     /** Nombres de grupos vistos últimamente, para elegir cuáles excluir. */
     fun rememberGroup(name: String) {
         val set = p.getStringSet("groups", emptySet())!!

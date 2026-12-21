@@ -29,10 +29,10 @@ class UpdateActivity : Activity() {
         if (intent.hasExtra(PackageInstaller.EXTRA_STATUS)) { handleStatus(intent); return }
 
         val root = Ui.column(this, 24)
-        root.addView(Ui.title(this, "ACTUALIZAR"))
+        root.addView(Ui.topBar(this, "ACTUALIZAR"))
         status = Ui.text(this, "Preparando…", 15f)
         root.addView(status)
-        setContentView(Ui.scroll(this, root))
+        Ui.screen(this, Ui.scroll(this, root))
 
         val upd = Remote.pendingUpdate(this)
         if (upd == null) { status.text = "Ya tenés la última versión."; return }

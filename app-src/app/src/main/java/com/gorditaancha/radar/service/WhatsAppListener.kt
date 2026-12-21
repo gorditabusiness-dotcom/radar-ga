@@ -26,7 +26,10 @@ class WhatsAppListener : NotificationListenerService() {
 
     private val worker = Executors.newSingleThreadExecutor()
 
-    override fun onListenerConnected() { connected = true; Log.i(TAG, "conectado") }
+    override fun onListenerConnected() {
+        connected = true; Log.i(TAG, "conectado")
+        Watchdog.schedule(applicationContext); Watchdog.clear(applicationContext)
+    }
     override fun onListenerDisconnected() { connected = false; Log.w(TAG, "desconectado") }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {

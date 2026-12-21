@@ -47,6 +47,7 @@ object Radar {
         val prefs = Prefs(ctx)
         val db = RadarDb.get(ctx)
         prefs.lastSeenAt = System.currentTimeMillis()
+        prefs.countRead()
         com.gorditaancha.radar.data.Remote.checkAsync(ctx)
         if (prefs.paused) return
         if (!m.isGroup && !prefs.includeChats) return
@@ -73,9 +74,9 @@ object Radar {
         val r = dedup.check(m.group, m.sender, m.text, a.topTerm(), m.time)
         if (r == DedupResult.DUPLICATE) return
 
-        val shouldAlert = r == DedupResult.NEW && a.priority.ordinal <= prefs.minAlert.ordinal
+        val shouldAlert = r == DedupResult.NEW && (a.spotter || a.priority.ordinal <= prefs.minAlert.ordinal)
         val opp = Opportunity(0, m.time, m.group, m.sender, m.text, a.score, a.priority.name,
-            a.detectedSummary(), a.reasons.joinToString("\n"), "NUEVA", shouldAlert)
+            a.detectedSummary(), a.reasons.joinToString("\n"), "NUEVA", shouldAlert, a.spotter)
         val id = db.insertOpportunity(opp)
         Log.i(TAG, "oportunidad ${a.priority} ${a.score} en ${m.group} (alerta=$shouldAlert)")
 
