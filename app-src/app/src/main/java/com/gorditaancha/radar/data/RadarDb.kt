@@ -160,7 +160,9 @@ class RadarDb private constructor(private val ctx: Context) :
         val conds = mutableListOf("time>=?")
         val args = mutableListOf(since.toString())
         when (filter) {
-            null -> {}
+            // "Todas" no muestra las descartadas: para eso está su pestaña
+            null -> conds += "status!='DESCARTADA'"
+            "ALL" -> {}
             "SPOTTER" -> conds += "spotter=1"
             // "P:ALTA" = sin ver de esa prioridad (sin contar Spotter), "P:SPOTTER" = Spotter sin ver
             "P:SPOTTER" -> conds += "spotter=1 AND status='NUEVA'"

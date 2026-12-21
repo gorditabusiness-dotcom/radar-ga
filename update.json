@@ -1,6 +1,6 @@
 {
- "versionCode": 7,
- "versionName": "0.4.1",
+ "versionCode": 8,
+ "versionName": "0.5.0",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Arreglado: descartar ya no cierra nada. La oportunidad queda marcada y podés deshacer."
+ "notes": "Deslizá las tarjetas: ← descarta (con Deshacer), → abre. Mensaje casi completo en la tarjeta. Las descartadas ya no aparecen en Todas."
 }

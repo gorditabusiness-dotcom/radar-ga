@@ -135,3 +135,98 @@ class FlowLayout(ctx: Context, private val hGap: Int = Ui.dp(ctx, 6), private va
 
     override fun generateDefaultLayoutParams() = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
 }
+
+/**
+ * Tarjeta que se puede deslizar: hacia la izquierda descarta, hacia la derecha abre.
+ * Debajo se ve qué va a pasar (rojo "Descartar" / dorado "Abrir"). Un toque normal sigue funcionando.
+ */
+class SwipeCard(ctx: Context, private val card: View, private val onLeft: () -> Unit, private val onRight: () -> Unit) :
+    android.widget.FrameLayout(ctx) {
+
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
+    private val leftHint: android.widget.TextView
+    private val rightHint: android.widget.TextView
+    private val under: android.widget.FrameLayout
+
+    init {
+        under = android.widget.FrameLayout(ctx).apply { background = Ui.rounded(Ui.SURFACE, Ui.dpf(ctx, 18f)) }
+        rightHint = Ui.text(ctx, "Abrir  ›", 14f, Ui.BG).apply {
+            typeface = Ui.spartan(ctx, 700); gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(Ui.dp(ctx, 24), 0, 0, 0)
+        }
+        leftHint = Ui.text(ctx, "✕  Descartar", 14f, Ui.TEXT).apply {
+            typeface = Ui.spartan(ctx, 700); gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.END
+            setPadding(0, 0, Ui.dp(ctx, 24), 0)
+        }
+        under.addView(rightHint, LayoutParams(-1, -1))
+        under.addView(leftHint, LayoutParams(-1, -1))
+        addView(under, LayoutParams(-1, -1))
+        val lp = card.layoutParams as? android.widget.LinearLayout.LayoutParams
+        layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = lp?.bottomMargin ?: Ui.dp(ctx, 10) }
+        (card.layoutParams as? MarginLayoutParams)?.bottomMargin = 0
+        addView(card, LayoutParams(-1, -2))
+        under.visibility = INVISIBLE
+    }
+
+    override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; dragging = false }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val dx = e.x - downX; val dy = e.y - downY
+                if (!dragging && Math.abs(dx) > slop * 1.5f && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                    dragging = true; parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+        }
+        return dragging
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        val dx = e.x - downX
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!dragging) return true
+                card.translationX = dx
+                under.visibility = VISIBLE
+                val goingRight = dx > 0
+                under.background = Ui.rounded(if (goingRight) Ui.GOLD else Ui.RED, Ui.dpf(context, 18f))
+                rightHint.visibility = if (goingRight) VISIBLE else GONE
+                leftHint.visibility = if (goingRight) GONE else VISIBLE
+                val p = (Math.abs(dx) / (width * 0.33f)).coerceAtMost(1f)
+                (if (goingRight) rightHint else leftHint).apply { alpha = 0.4f + 0.6f * p; scaleX = 0.9f + 0.1f * p; scaleY = scaleX }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                if (!dragging) return false
+                dragging = false
+                val done = e.actionMasked == android.view.MotionEvent.ACTION_UP && Math.abs(dx) > width * 0.33f
+                when {
+                    done && dx < 0 -> card.animate().translationX(-width.toFloat()).alpha(0f).setDuration(180).withEndAction { onLeft() }.start()
+                    done && dx > 0 -> { snapBack(); onRight() }
+                    else -> snapBack()
+                }
+            }
+        }
+        return true
+    }
+
+    private fun snapBack() {
+        card.animate().translationX(0f).setDuration(220)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.4f))
+            .withEndAction { under.visibility = INVISIBLE }.start()
+    }
+
+    /** Achica la tarjeta hasta desaparecer (después de descartar). */
+    fun collapse(end: () -> Unit) {
+        val h = height
+        val a = android.animation.ValueAnimator.ofInt(h, 0).setDuration(200)
+        a.addUpdateListener { layoutParams = layoutParams.apply { height = it.animatedValue as Int } }
+        a.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) { end() }
+        })
+        a.start()
+    }
+}

@@ -28,6 +28,8 @@ import com.gorditaancha.radar.service.WhatsAppListener
 class MainActivity : Activity() {
 
     private lateinit var root: LinearLayout
+    private lateinit var undoBar: LinearLayout
+    private val hideUndo = Runnable { undoBar.animate().alpha(0f).setDuration(200).withEndAction { undoBar.visibility = View.GONE }.start() }
     private var filter: String? = null
     private var animateList = true
 
@@ -41,7 +43,18 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         root = Ui.column(this, 18)
-        Ui.screen(this, Ui.scroll(this, root))
+        val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Ui.BG) }
+        frame.addView(Ui.scroll(this, root), android.widget.FrameLayout.LayoutParams(-1, -1))
+        undoBar = Ui.row(this).apply {
+            setPadding(Ui.dp(context, 18), Ui.dp(context, 6), Ui.dp(context, 8), Ui.dp(context, 6))
+            background = Ui.rounded(Ui.SURFACE_2, Ui.dpf(context, 16f), Ui.BORDER, 2)
+            elevation = Ui.dpf(context, 8f)
+            visibility = View.GONE
+        }
+        frame.addView(undoBar, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            setMargins(Ui.dp(this@MainActivity, 14), 0, Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 18))
+        })
+        Ui.screen(this, frame)
     }
 
     override fun onResume() {
@@ -90,6 +103,7 @@ class MainActivity : Activity() {
         }
 
         val counts = db.unseenCounts()
+        statusIndex = root.childCount
         root.addView(statusBar(prefs, counts.values.sum()))
         root.addView(unseenTiles(counts))
         root.addView(actions(db))
@@ -114,10 +128,18 @@ class MainActivity : Activity() {
 
         val list = db.opportunities(150, filter)
         if (list.isEmpty()) root.addView(empty())
+        if (list.isNotEmpty() && Prefs(this).swipeHintShown < 3) {
+            root.addView(Ui.text(this, "Tip: deslizá una tarjeta ← para descartarla o → para abrirla", 12f, Ui.MUTED).apply {
+                gravity = Gravity.CENTER; setPadding(0, 0, 0, Ui.dp(context, 10))
+            })
+        }
         list.forEachIndexed { i, o ->
-            val v = itemView(o)
-            root.addView(v)
-            if (animateList) Ui.enter(v, i)
+            lateinit var sw: SwipeCard
+            sw = SwipeCard(this, itemView(o),
+                onLeft = { swipeDiscard(o, sw) },
+                onRight = { Prefs(this).swipeHintShown += 1; startActivity(Intent(this, OpportunityActivity::class.java).putExtra("id", o.id)) })
+            root.addView(sw)
+            if (animateList) Ui.enter(sw, i)
         }
         animateList = false
         root.addView(Ui.text(this, "Todo se procesa dentro de este celular. Radar nunca escribe en WhatsApp.", 11f, Ui.FAINT).apply {
@@ -305,7 +327,7 @@ class MainActivity : Activity() {
         })
         val textRow = Ui.row(this).apply { gravity = Gravity.TOP }
         textRow.addView(Ui.text(this, o.text, 14f, Ui.TEXT).apply {
-            maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 10))
+            maxLines = 12; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 10))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         com.gorditaancha.radar.service.Photos.load(o.photo)?.let { bmp ->
@@ -328,6 +350,39 @@ class MainActivity : Activity() {
         }
         return outer
     }
+
+    /** Descartar deslizando: la tarjeta se va y abajo aparece "Deshacer" unos segundos. */
+    private fun swipeDiscard(o: Opportunity, sw: SwipeCard) {
+        val db = RadarDb.get(this)
+        val before = o.status
+        db.setStatus(o.id, "DESCARTADA")
+        com.gorditaancha.radar.service.Radar.learnFrom(this, o.id, 4)
+        Prefs(this).swipeHintShown += 1
+        sw.collapse { root.removeView(sw); refreshCounts() }
+        undoBar.removeCallbacks(hideUndo)
+        undoBar.removeAllViews()
+        undoBar.addView(Ui.text(this, "Descartada", 14f, Ui.TEXT).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+        undoBar.addView(Ui.button(this, "↺ Deshacer") {
+            db.undoDiscard(o.id); if (before == "NUEVA") db.setStatus(o.id, "NUEVA")
+            undoBar.removeCallbacks(hideUndo); hideUndo.run(); render()
+        }.apply { (layoutParams as LinearLayout.LayoutParams).apply { bottomMargin = 0; rightMargin = 0 } })
+        undoBar.alpha = 0f; undoBar.visibility = View.VISIBLE
+        undoBar.animate().alpha(1f).setDuration(150).start()
+        undoBar.postDelayed(hideUndo, 4000)
+    }
+
+    /** Actualiza solo los números de arriba (sin redibujar toda la lista). */
+    private fun refreshCounts() {
+        val db = RadarDb.get(this)
+        val counts = db.unseenCounts()
+        val oldBar = root.getChildAt(statusIndex); val oldTiles = root.getChildAt(statusIndex + 1)
+        if (oldBar == null || oldTiles == null) return
+        root.removeViewAt(statusIndex); root.removeViewAt(statusIndex)
+        root.addView(statusBar(Prefs(this), counts.values.sum()), statusIndex)
+        root.addView(unseenTiles(counts), statusIndex + 1)
+    }
+
+    private var statusIndex = 1
 
     private fun empty(): View = Ui.card(this, 24).apply {
         gravity = Gravity.CENTER_HORIZONTAL

@@ -115,7 +115,7 @@ object Radar {
 
         val now = System.currentTimeMillis()
         if (now - lastPrune > 6 * 3600_000L) { lastPrune = now; db.prune(now)
-            runCatching { Photos.prune(ctx, db.opportunities(5000).mapNotNull { it.photo }.toSet(), now) } }
+            runCatching { Photos.prune(ctx, db.opportunities(5000, "ALL").mapNotNull { it.photo }.toSet(), now) } }
     }
 
     /**

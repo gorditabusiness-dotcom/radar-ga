@@ -66,6 +66,11 @@ class Prefs(ctx: Context) {
     fun readToday(now: Long = System.currentTimeMillis()): Int =
         if (p.getLong("readDay", -1) == now / 86_400_000L) p.getInt("readToday", 0) else 0
 
+    /** Cuántas veces vio/usó el deslizar (para dejar de mostrar el tip). */
+    var swipeHintShown: Int
+        get() = p.getInt("swipeHint", 0)
+        set(v) = p.edit().putInt("swipeHint", v).apply()
+
     /** Nombres de grupos vistos últimamente, para elegir cuáles excluir. */
     fun rememberGroup(name: String) {
         val set = p.getStringSet("groups", emptySet())!!
