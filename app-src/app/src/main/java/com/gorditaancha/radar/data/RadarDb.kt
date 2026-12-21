@@ -146,6 +146,9 @@ class RadarDb private constructor(private val ctx: Context) :
         when (filter) {
             null -> {}
             "SPOTTER" -> conds += "spotter=1"
+            // "P:ALTA" = sin ver de esa prioridad (sin contar Spotter), "P:SPOTTER" = Spotter sin ver
+            "P:SPOTTER" -> conds += "spotter=1 AND status='NUEVA'"
+            in listOf("P:ALTA", "P:MEDIA", "P:BAJA") -> { conds += "spotter=0 AND status='NUEVA' AND priority=?"; args += filter.removePrefix("P:") }
             else -> { conds += "status=?"; args += filter }
         }
         return readableDatabase.rawQuery(
@@ -187,6 +190,14 @@ class RadarDb private constructor(private val ctx: Context) :
 
     fun setPhoto(id: Long, path: String) {
         writableDatabase.update("opportunities", ContentValues().apply { put("photo", path) }, "id=?", arrayOf(id.toString()))
+    }
+
+    /** Cuántas quedan sin ver, por tipo: SPOTTER, ALTA, MEDIA, BAJA. */
+    fun unseenCounts(): Map<String, Int> {
+        val out = linkedMapOf("SPOTTER" to 0, "ALTA" to 0, "MEDIA" to 0, "BAJA" to 0)
+        readableDatabase.rawQuery("SELECT CASE WHEN spotter=1 THEN 'SPOTTER' ELSE priority END k, COUNT(*) FROM opportunities " +
+            "WHERE status='NUEVA' GROUP BY k", null).use { c -> while (c.moveToNext()) out[c.getString(0)] = c.getInt(1) }
+        return out
     }
 
     fun countSpotter(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM opportunities WHERE spotter=1 AND status='NUEVA'", null)

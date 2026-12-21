@@ -30,7 +30,10 @@ class WhatsAppListener : NotificationListenerService() {
         connected = true; Log.i(TAG, "conectado")
         Watchdog.schedule(applicationContext); Watchdog.clear(applicationContext)
     }
-    override fun onListenerDisconnected() { connected = false; Log.w(TAG, "desconectado") }
+    override fun onListenerDisconnected() {
+        connected = false; Log.w(TAG, "desconectado")
+        Watchdog.rebind(applicationContext); Watchdog.checkSoon(applicationContext)
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in PACKAGES) return

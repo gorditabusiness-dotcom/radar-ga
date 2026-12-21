@@ -23,7 +23,6 @@ import com.gorditaancha.radar.data.Remote
 import com.gorditaancha.radar.engine.Detector
 import com.gorditaancha.radar.service.Watchdog
 import com.gorditaancha.radar.service.WhatsAppListener
-import java.util.Calendar
 
 /** Pantalla principal: tablero con el radar, números del día y oportunidades. */
 class MainActivity : Activity() {
@@ -72,8 +71,9 @@ class MainActivity : Activity() {
             root.addView(c)
         }
 
-        root.addView(hero(prefs))
-        root.addView(statsRow(db))
+        val counts = db.unseenCounts()
+        root.addView(statusBar(prefs, counts.values.sum()))
+        root.addView(unseenTiles(counts))
         root.addView(actions(db))
 
         // --- oportunidades ---
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 16))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(Ui.chromeText(context, "RADAR", 30f).apply { letterSpacing = 0.14f })
+            addView(Ui.chromeText(context, "RADAR", 30f).apply { letterSpacing = 0.14f; shimmer = true })
             addView(Ui.label(context, "Gordita Ancha", Ui.GOLD, 9f).apply {
                 setPadding(Ui.dp(context, 2), Ui.dp(context, 2), 0, 0)
             })
@@ -121,115 +121,98 @@ class MainActivity : Activity() {
         addView(Ui.iconButton(context, "⚙", 18f) { startActivity(Intent(context, SettingsActivity::class.java)) })
     }
 
-    // ---------- radar + estado ----------
-    private fun hero(prefs: Prefs): View {
+    // ---------- barra de estado ----------
+    private fun statusBar(prefs: Prefs, unseen: Int): View {
         val access = Watchdog.hasAccess(this)
         val connected = WhatsAppListener.connected
         val (state, color) = when {
-            !access -> "SIN ACCESO" to Ui.RED
+            !access -> "RADAR CIEGO" to Ui.RED
             prefs.paused -> "EN PAUSA" to Ui.ORANGE
-            !connected -> "CONECTANDO" to Ui.ORANGE
-            else -> "ACTIVO" to Ui.GOLD
+            !connected -> "RECONECTANDO" to Ui.ORANGE
+            unseen > 0 -> "ACTIVO · $unseen SIN VER" to Ui.GOLD
+            else -> "ACTIVO · AL DÍA" to Ui.GOLD
         }
-        val card = Ui.card(this, 16).apply {
-            background = Ui.gradient(intArrayOf(android.graphics.Color.parseColor("#17171C"), android.graphics.Color.parseColor("#0F0F12")),
-                Ui.dpf(context, 22f)).apply { setStroke(2, Ui.BORDER) }
+        val bar = Ui.row(this).apply {
+            setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10))
+            background = Ui.rounded(if (!access) Ui.alpha(Ui.RED, 0.12f) else Ui.SURFACE, Ui.dpf(context, 18f),
+                Ui.alpha(color, if (!access) 0.8f else 0.35f), 2)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(context, 4) }
         }
-        val row = Ui.row(this)
-        val radar = RadarView(this).apply {
+        bar.addView(RadarView(this).apply {
             tint = color; running = access && !prefs.paused
-            blips = blips()
-            layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 128), Ui.dp(context, 128))
-        }
-        row.addView(radar)
-        val info = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 38), Ui.dp(context, 38))
+        })
+        val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(context, 16), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(Ui.dp(context, 12), 0, Ui.dp(context, 8), 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        info.addView(Ui.row(this).apply {
-            addView(View(context).apply {
-                background = Ui.rounded(color, 100f)
-                layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 8), Ui.dp(context, 8)).apply { rightMargin = Ui.dp(context, 8) }
-            })
-            addView(Ui.label(context, state, color, 10f))
-        })
-        val groups = (prefs.knownGroups().toSet() - RadarDb.get(this).excludedGroups()).size
-        info.addView(Ui.text(this, if (groups > 0) "Vigilando $groups grupos" else "Esperando mensajes", 19f).apply {
-            typeface = Ui.spartan(context, 700); setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 2))
-        })
-        val read = prefs.readToday()
-        info.addView(Ui.text(this, "${fmt(read)} mensajes leídos hoy", 13f, Ui.MUTED))
-        info.addView(Ui.text(this, "Último: ${Ui.ago(prefs.lastSeenAt)}", 13f, Ui.MUTED))
-        row.addView(info)
-        card.addView(row)
-
-        card.addView(Ui.spacer(this, 12))
+        col.addView(Ui.label(this, state, color, 10f))
+        col.addView(Ui.text(this, if (!access) "No está leyendo WhatsApp. Tocá acá para darle acceso."
+            else "Último mensaje ${Ui.ago(prefs.lastSeenAt)} · ${fmt(prefs.readToday())} leídos hoy", 12f,
+            if (!access) Ui.TEXT else Ui.MUTED).apply { setPadding(0, Ui.dp(context, 3), 0, 0) })
+        bar.addView(col)
         if (!access) {
-            card.addView(Ui.text(this, "Android no le está dando las notificaciones de WhatsApp al radar. Sin esto no ve nada.", 13f, Ui.TEXT))
-            card.addView(Ui.spacer(this, 8))
-            card.addView(Ui.wideButton(this, "Dar acceso a notificaciones", true) {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            })
+            Ui.clickable(bar, Ui.dpf(this, 18f)) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            Ui.pulse(bar)
         } else {
-            card.addView(Ui.row(this).apply {
-                addView(Ui.button(context, if (prefs.paused) "▶  Reanudar" else "❚❚  Pausar", prefs.paused) {
-                    prefs.paused = !prefs.paused; render()
-                }.apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin = 0 })
+            bar.addView(Ui.iconButton(this, if (prefs.paused) "▶" else "❚❚", 13f) {
+                prefs.paused = !prefs.paused; render()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 36), Ui.dp(context, 36))
+                if (prefs.paused) { setTextColor(Ui.BG); background = Ui.rounded(Ui.ORANGE, Ui.dpf(context, 18f)) }
             })
         }
-        return card
+        return bar
     }
 
-    private fun blips(): List<RadarView.Blip> {
-        val now = System.currentTimeMillis()
-        return RadarDb.get(this).opportunities(40, null, now - 24 * 3_600_000L).map { o ->
-            val age = (now - o.time) / (24f * 3_600_000f)
-            RadarView.Blip(
-                angle = ((o.id * 137.5) % 360).toFloat(),
-                radius = 0.25f + 0.65f * age.coerceIn(0f, 1f),
-                color = if (o.spotter) Ui.GOLD else Ui.priorityColor(o.priority),
-                strength = (1f - age).coerceIn(0.25f, 1f),
-            )
-        }
-    }
+    // ---------- lo que queda sin ver ----------
+    private val lastCounts = HashMap<String, Int>()
 
-    // ---------- números del día ----------
-    private fun statsRow(db: RadarDb): View {
-        val cal = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }
-        val st = db.stats(cal.timeInMillis)
+    private fun unseenTiles(counts: Map<String, Int>): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(Ui.sectionTitle(this, "Hoy").apply { setPadding(Ui.dp(context, 2), Ui.dp(context, 8), 0, Ui.dp(context, 10)) })
+        wrap.addView(Ui.sectionTitle(this, "Sin ver"))
         val row = Ui.row(this)
         listOf(
-            Triple("Spotter", st["hoy_SPOTTER"] ?: 0, Ui.GOLD),
-            Triple("Alta", st["hoy_ALTA"] ?: 0, Ui.RED),
-            Triple("Media", st["hoy_MEDIA"] ?: 0, Ui.ORANGE),
-            Triple("Baja", st["hoy_BAJA"] ?: 0, Ui.YELLOW),
-        ).forEachIndexed { i, (lbl, n, color) ->
-            row.addView(LinearLayout(this).apply {
+            Triple("SPOTTER", "◎", Ui.GOLD), Triple("ALTA", "▲", Ui.RED),
+            Triple("MEDIA", "◆", Ui.ORANGE), Triple("BAJA", "●", Ui.YELLOW),
+        ).forEachIndexed { i, (key, glyph, color) ->
+            val n = counts[key] ?: 0
+            val selected = filter == "P:$key"
+            val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, Ui.dp(context, 12), 0, Ui.dp(context, 12))
-                background = Ui.rounded(Ui.SURFACE, Ui.dpf(context, 16f), if (n > 0) Ui.alpha(color, 0.45f) else Ui.BORDER, 2)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (i < 3) rightMargin = Ui.dp(context, 8)
-                }
-                addView(Ui.text(context, n.toString(), 28f, if (n > 0) color else Ui.FAINT).apply {
-                    typeface = Ui.spartan(context, 700); includeFontPadding = false
-                })
-                addView(Ui.label(context, lbl, Ui.MUTED, 8.5f).apply { setPadding(0, Ui.dp(context, 4), 0, 0) })
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, Ui.dp(context, 12), 0, Ui.dp(context, 10))
+                background = Ui.rounded(if (selected) Ui.alpha(color, 0.16f) else Ui.SURFACE, Ui.dpf(context, 16f),
+                    when { selected -> color; n > 0 -> Ui.alpha(color, 0.5f); else -> Ui.BORDER }, if (selected) 3 else 2)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < 3) rightMargin = Ui.dp(context, 8) }
+            }
+            val icon = Ui.text(this, glyph, 14f, if (n > 0) color else Ui.FAINT).apply { gravity = android.view.Gravity.CENTER }
+            tile.addView(icon)
+            val num = Ui.text(this, n.toString(), 30f, if (n > 0) color else Ui.FAINT).apply {
+                typeface = Ui.spartan(context, 700); includeFontPadding = false
+                gravity = android.view.Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(context, 4) }
+            }
+            tile.addView(num)
+            tile.addView(Ui.label(this, if (key == "SPOTTER") "Spotter" else key.lowercase(), Ui.MUTED, 8.5f).apply {
+                gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(context, 5), 0, 0)
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
             })
+            // número que baja en vivo cuando ves oportunidades
+            val before = lastCounts[key]
+            if (before != null && before != n) Ui.countTo(num, before, n)
+            lastCounts[key] = n
+            if (n > 0) Ui.breathe(icon)
+            Ui.clickable(tile, Ui.dpf(this, 16f)) {
+                filter = if (selected) null else "P:$key"; animateList = true; render()
+            }
+            row.addView(tile)
         }
         wrap.addView(row)
-        val tot = "${st["NUEVA"] ?: 0} sin ver · ${st["INTERESA"] ?: 0} te interesan · ${st["DESCARTADA"] ?: 0} descartadas"
-        wrap.addView(Ui.text(this, tot, 12f, Ui.MUTED).apply { setPadding(Ui.dp(context, 2), Ui.dp(context, 10), 0, 0) })
-        st.keys.firstOrNull { it.startsWith("top:") }?.let {
-            wrap.addView(Ui.text(this, "Grupo que más te trae: ${it.removePrefix("top:")} (${st[it]})", 12f, Ui.MUTED)
-                .apply { setPadding(Ui.dp(context, 2), Ui.dp(context, 2), 0, 0) })
-        }
         return wrap
     }
+
 
     // ---------- accesos rápidos ----------
     private fun actions(db: RadarDb): View {
@@ -329,12 +312,26 @@ class MainActivity : Activity() {
 
     private fun empty(): View = Ui.card(this, 24).apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        addView(Ui.text(context, "◎", 30f, Ui.FAINT).apply { gravity = Gravity.CENTER })
-        addView(Ui.text(context, when (filter) {
-            "SPOTTER" -> "Todavía nada de Spotter. Cargá tus palabras más importantes en Palabras › Spotter."
-            null -> "Todavía no hay oportunidades. El radar avisa apenas aparezca algo."
-            else -> "Nada por acá."
-        }, 14f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(context, 8), 0, 0) })
+        val upToDate = filter?.startsWith("P:") == true || filter == "NUEVA"
+        val badge = Ui.text(context, if (upToDate) "✓" else "◎", 26f, if (upToDate) Ui.BG else Ui.GOLD).apply {
+            gravity = Gravity.CENTER
+            background = if (upToDate) Ui.rounded(Ui.GOLD, Ui.dpf(context, 30f)) else Ui.rounded(Ui.alpha(Ui.GOLD, 0.1f), Ui.dpf(context, 30f), Ui.alpha(Ui.GOLD, 0.5f), 2)
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 60), Ui.dp(context, 60)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        }
+        addView(badge)
+        Ui.popIn(badge)
+        addView(Ui.text(context, when {
+            upToDate -> "Estás al día"
+            filter == "SPOTTER" -> "Todavía nada de Spotter"
+            filter == null -> "Todavía no hay oportunidades"
+            else -> "Nada por acá"
+        }, 17f, Ui.TEXT).apply { typeface = Ui.spartan(context, 700); gravity = Gravity.CENTER; setPadding(0, Ui.dp(context, 12), 0, 0) })
+        addView(Ui.text(context, when {
+            upToDate -> "No te queda nada sin ver. Cuando aparezca algo, te aviso."
+            filter == "SPOTTER" -> "Cargá tus palabras más importantes en Palabras › Spotter."
+            filter == null -> "El radar avisa apenas aparezca algo."
+            else -> ""
+        }, 13f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(context, 4), 0, 0) })
     }
 
     /** Pegás un mensaje y ves qué haría el radar: ideal para ajustar palabras. */

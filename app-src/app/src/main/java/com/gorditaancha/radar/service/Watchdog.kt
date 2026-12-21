@@ -37,7 +37,7 @@ class Watchdog : JobService() {
         const val CHANNEL = "radar_estado"
         private const val NOTIF_ID = 4243
         /** Horas sin mensajes (de día) para sospechar que algo anda mal. */
-        const val STALE_HOURS = 6
+        const val STALE_HOURS = 3
 
         fun schedule(ctx: Context) {
             val js = ctx.getSystemService(JobScheduler::class.java) ?: return
@@ -46,6 +46,15 @@ class Watchdog : JobService() {
                 .setPeriodic(15 * 60_000L)
                 .setPersisted(true)
                 .build())
+        }
+
+        private const val SOON_ID = 4244
+
+        /** Revisión rápida (en ~1 minuto): se usa cuando Android desconecta el lector. */
+        fun checkSoon(ctx: Context) {
+            val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+            js.schedule(JobInfo.Builder(SOON_ID, ComponentName(ctx, Watchdog::class.java))
+                .setMinimumLatency(60_000L).setOverrideDeadline(90_000L).build())
         }
 
         fun hasAccess(ctx: Context): Boolean {
@@ -62,8 +71,9 @@ class Watchdog : JobService() {
 
         fun createChannel(ctx: Context) {
             ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Estado del radar", NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel(CHANNEL, "Radar ciego", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Te avisa si el radar dejó de leer WhatsApp"
+                    enableVibration(true); vibrationPattern = longArrayOf(0, 400, 150, 400)
                 })
         }
 
@@ -107,7 +117,7 @@ class Watchdog : JobService() {
             "SIN_ACCESO" -> "⚠️ El radar perdió el acceso" to "Android le sacó el permiso de leer notificaciones. Tocá para volver a darlo."
             "DESCONECTADO" -> "⚠️ El radar está ciego" to "Android lo desconectó. Tocá para reactivarlo."
             else -> "🤔 Hace ${(now - prefs.lastSeenAt) / 3_600_000} h que no leo WhatsApp" to
-                "Puede ser normal, o puede que Android me haya frenado. Tocá para revisar."
+                "Puede que hayas estado con WhatsApp abierto (ahí no llegan notificaciones) o que Android me haya frenado. Tocá para revisar."
         }
         notify(title, body)
     }
@@ -122,6 +132,7 @@ class Watchdog : JobService() {
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ERROR)
+            .setColor(0xFFFF4D57.toInt())
             .build()
         try { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n) } catch (_: SecurityException) {}
     }

@@ -271,6 +271,53 @@ object Ui {
         }
     }
 
+    /** Número que cuenta hasta el valor nuevo, con un rebote chiquito. */
+    fun countTo(tv: TextView, from: Int, to: Int) {
+        tv.text = from.toString()
+        android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 500; interpolator = DecelerateInterpolator()
+            addUpdateListener { tv.text = (it.animatedValue as Int).toString() }
+            start()
+        }
+        tv.scaleX = 1.25f; tv.scaleY = 1.25f
+        tv.animate().scaleX(1f).scaleY(1f).setDuration(450).setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
+    }
+
+    /** Respiración suave (para íconos con algo pendiente). */
+    fun breathe(v: View) {
+        android.animation.ObjectAnimator.ofFloat(v, View.ALPHA, 1f, 0.35f).apply {
+            duration = 1100; repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE; start()
+        }.also { stopOnDetach(v, it) }
+    }
+
+    /** Las animaciones infinitas se frenan cuando la vista sale de pantalla (para no gastar batería). */
+    private fun stopOnDetach(v: View, a: android.animation.Animator) {
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) { if (!a.isStarted) a.start() }
+            override fun onViewDetachedFromWindow(view: View) { a.cancel() }
+        })
+    }
+
+    /** Latido (para llamar la atención cuando algo anda mal). */
+    fun pulse(v: View) {
+        android.animation.AnimatorSet().apply {
+            playTogether(
+                android.animation.ObjectAnimator.ofFloat(v, View.SCALE_X, 1f, 1.025f).apply {
+                    repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE },
+                android.animation.ObjectAnimator.ofFloat(v, View.SCALE_Y, 1f, 1.025f).apply {
+                    repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE })
+            duration = 700; start()
+        }.also { stopOnDetach(v, it) }
+    }
+
+    /** Aparece creciendo con rebote. */
+    fun popIn(v: View) {
+        v.scaleX = 0.4f; v.scaleY = 0.4f; v.alpha = 0f
+        v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420)
+            .setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).start()
+    }
+
     /** Entrada suave de una vista (aparece subiendo un poquito). */
     fun enter(v: View, index: Int) {
         v.alpha = 0f; v.translationY = dpf(v.context, 14f)
@@ -280,13 +327,40 @@ object Ui {
     }
 }
 
-/** TextView con relleno cromado: degradé plata con un brillo en el medio. */
+/** TextView con relleno cromado: degradé plata con un brillo en el medio. Con [shimmer], un reflejo lo cruza cada tanto. */
 class ChromeTextView(ctx: Context) : TextView(ctx) {
+    var shimmer = false
+    private var base: Shader? = null
+    private var shine: LinearGradient? = null
+    private val m = android.graphics.Matrix()
+    private var startedAt = 0L
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        paint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
+        base = LinearGradient(0f, 0f, 0f, h.toFloat(),
             intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#C9CED6"), Color.parseColor("#7D838C"),
                 Color.parseColor("#E6E9ED")),
             floatArrayOf(0f, 0.45f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        shine = LinearGradient(0f, 0f, w * 0.35f, h.toFloat(),
+            intArrayOf(Color.TRANSPARENT, Color.parseColor("#FFF6D9"), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        paint.shader = base
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        paint.shader = base
+        super.onDraw(canvas)
+        val s = shine ?: return
+        if (!shimmer) return
+        if (startedAt == 0L) startedAt = System.currentTimeMillis()
+        // un reflejo de 1,2 s cada 4 s
+        val t = ((System.currentTimeMillis() - startedAt) % 4000L) / 1200f
+        if (t <= 1f) {
+            m.setTranslate(-width * 0.4f + t * width * 1.5f, 0f)
+            s.setLocalMatrix(m)
+            paint.shader = android.graphics.ComposeShader(base!!, s, android.graphics.PorterDuff.Mode.SCREEN)
+            super.onDraw(canvas)
+            paint.shader = base
+        }
+        if (isAttachedToWindow) postInvalidateDelayed(if (t <= 1f) 16L else 300L)
     }
 }
