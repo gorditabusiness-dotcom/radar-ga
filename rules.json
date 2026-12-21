@@ -1,6 +1,6 @@
 {
- "version": 8,
- "note": "Ropa de chicos resta mucho: kids, niño/niña, nene/nena, infantil, para chicos",
+ "version": 9,
+ "note": "Big Pony en Spotter; Polo RL / Ralph Lauren en ALTA; polo solo pasa a prenda",
  "keywords": {
   "ARCHIVE": [
    "dior homme",
@@ -81,7 +81,16 @@
    "diseñadores",
    "designer",
    "designers",
-   "disenador"
+   "disenador",
+   "ralph lauren",
+   "polo ralph lauren",
+   "polo ralph",
+   "polo rl",
+   "rl",
+   "ralph",
+   "polo sport",
+   "ralph lauren polo",
+   "rlx"
   ],
   "BRAND": [
    "jnco",
@@ -118,7 +127,6 @@
    "apple bottoms",
    "coogi",
    "nautica",
-   "polo sport",
    "fila",
    "kappa",
    "starter",
@@ -143,8 +151,6 @@
    "wanama",
    "47 street",
    "ay not dead",
-   "ralph lauren",
-   "polo ralph lauren",
    "red ape",
    "raw blue",
    "xtreme couture",
@@ -168,7 +174,6 @@
    "robin",
    "robins",
    "lauren",
-   "ralph",
    "emperlado",
    "emperlada",
    "full diseno",
@@ -192,7 +197,6 @@
    "shady",
    "fox",
    "wings",
-   "polo",
    "bootcut",
    "campana",
    "track",
@@ -253,7 +257,8 @@
    "cardigan",
    "chomba",
    "prendas",
-   "prenda"
+   "prenda",
+   "polo"
   ],
   "CONTEXT": [
    "de los 2000",
@@ -397,7 +402,10 @@
    "nuevo drop",
    "preventa",
    "true religion",
-   "rock revival"
+   "rock revival",
+   "big pony",
+   "bigpony",
+   "big ponies"
   ]
  },
  "thresholds": {
