@@ -50,6 +50,14 @@ class OpportunityActivity : Activity() {
             13f, Ui.MUTED))
         root.addView(Ui.spacer(this, 16))
 
+        // --- foto ---
+        com.gorditaancha.radar.service.Photos.load(o.photo)?.let { bmp ->
+            val h = (bmp.height.toFloat() / bmp.width * 360).toInt().coerceIn(160, 420)
+            root.addView(Ui.photo(this, bmp, h, 18f).apply {
+                (layoutParams as LinearLayout.LayoutParams).bottomMargin = Ui.dp(context, 12)
+            })
+        }
+
         // --- mensaje ---
         val msg = Ui.card(this, 18).apply {
             background = Ui.rounded(Ui.SURFACE_2, Ui.dpf(context, 18f), Ui.alpha(color, 0.35f), 2)
@@ -59,6 +67,18 @@ class OpportunityActivity : Activity() {
             setTextIsSelectable(true); setPadding(0, Ui.dp(context, 10), 0, 0); setLineSpacing(0f, 1.25f)
         })
         root.addView(msg)
+
+        // --- reenviado a otros grupos ---
+        val also = o.alsoIn?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        if (also.isNotEmpty()) {
+            val c = Ui.card(this)
+            c.addView(Ui.label(this, "También lo mandó a ${also.size} grupos más"))
+            c.addView(FlowLayout(this).apply {
+                setPadding(0, Ui.dp(context, 10), 0, 0)
+                also.forEach { addView(Ui.chip(context, it, Ui.CHROME, size = 12f)) }
+            })
+            root.addView(c)
+        }
 
         // --- puntaje ---
         val score = Ui.card(this)

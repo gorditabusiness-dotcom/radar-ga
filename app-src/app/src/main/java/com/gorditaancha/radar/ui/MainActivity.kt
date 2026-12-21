@@ -301,11 +301,23 @@ class MainActivity : Activity() {
         if (sender != null) c.addView(Ui.text(this, sender, 12f, Ui.MUTED).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 6), 0, 0)
         })
-        c.addView(Ui.text(this, o.text, 14f, Ui.TEXT).apply {
+        val textRow = Ui.row(this).apply { gravity = Gravity.TOP }
+        textRow.addView(Ui.text(this, o.text, 14f, Ui.TEXT).apply {
             maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 10))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+        com.gorditaancha.radar.service.Photos.load(o.photo)?.let { bmp ->
+            textRow.addView(Ui.photo(this, bmp, 64, 12f).apply {
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(context, 64), Ui.dp(context, 64)).apply {
+                    leftMargin = Ui.dp(context, 10); topMargin = Ui.dp(context, 8)
+                }
+            })
+        }
+        c.addView(textRow)
         val tags = FlowLayout(this)
         o.detected.split(" + ").filter { it.isNotBlank() }.forEach { tags.addView(Ui.chip(this, it, Ui.CHROME, size = 10f)) }
+        val also = o.alsoIn?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        if (also.isNotEmpty()) tags.addView(Ui.chip(this, "↻ +${also.size} grupos", Ui.MUTED, size = 10f))
         if (o.status != "NUEVA") tags.addView(Ui.chip(this, Ui.statusLabel(o.status), Ui.statusColor(o.status), size = 10f))
         c.addView(tags)
         outer.addView(c)

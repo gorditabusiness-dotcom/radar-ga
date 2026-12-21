@@ -51,4 +51,10 @@ class V03Test {
         assertNull(Watchdog.diagnose(true, true, now - 7 * 3_600_000L, now, 4)) // de madrugada es normal
         assertNull(Watchdog.diagnose(true, true, now - 3_600_000L, now, 15))
     }
+
+    @Test fun reenviosConEmojisDistintosCuentanComoElMismo() {
+        fun h(t: String) = Text.hash(Text.normalize(t))
+        assertEquals(h("🔥 Vendo JNCO baggy talle 34!!"), h("vendo jnco   baggy talle 34 🔥🔥"))
+        assertTrue(h("Vendo JNCO baggy talle 34") != h("Vendo JNCO baggy talle 36"))
+    }
 }

@@ -22,6 +22,10 @@ data class Opportunity(
     val status: String,   // NUEVA, REVISADA, INTERESA, DESCARTADA
     val alerted: Boolean,
     val spotter: Boolean = false,
+    /** Otros grupos donde llegó el mismo mensaje reenviado (separados por \n). */
+    val alsoIn: String? = null,
+    /** Miniatura de la foto (ruta dentro de la app), si WhatsApp la dejó leer. */
+    val photo: String? = null,
 )
 
 data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val example: String)
@@ -37,7 +41,7 @@ data class Suggestion(val term: String, val count: Int, val lastSeen: Long, val 
  * El resto de los mensajes de los grupos NO se guarda.
  */
 class RadarDb private constructor(private val ctx: Context) :
-    SQLiteOpenHelper(ctx, "radar.db", null, 2), SeenStore {
+    SQLiteOpenHelper(ctx, "radar.db", null, 3), SeenStore {
 
     companion object {
         @Volatile private var instance: RadarDb? = null
@@ -52,7 +56,9 @@ class RadarDb private constructor(private val ctx: Context) :
             category TEXT NOT NULL, term TEXT NOT NULL, UNIQUE(category, term))""")
         db.execSQL("""CREATE TABLE opportunities(id INTEGER PRIMARY KEY AUTOINCREMENT,
             time INTEGER, grp TEXT, sender TEXT, text TEXT, score INTEGER, priority TEXT,
-            detected TEXT, reasons TEXT, status TEXT DEFAULT 'NUEVA', alerted INTEGER, spotter INTEGER DEFAULT 0)""")
+            detected TEXT, reasons TEXT, status TEXT DEFAULT 'NUEVA', alerted INTEGER, spotter INTEGER DEFAULT 0,
+            text_hash TEXT, also_in TEXT, photo TEXT)""")
+        db.execSQL("CREATE INDEX opp_hash ON opportunities(text_hash)")
         db.execSQL("CREATE TABLE seen(k TEXT PRIMARY KEY, t INTEGER)")
         db.execSQL("""CREATE TABLE term_counts(term TEXT PRIMARY KEY, n INTEGER, last INTEGER,
             example TEXT, state TEXT DEFAULT 'PENDIENTE')""")
@@ -82,6 +88,13 @@ class RadarDb private constructor(private val ctx: Context) :
                     }, SQLiteDatabase.CONFLICT_IGNORE)
                 }
             }
+        }
+        if (oldVersion < 3) {
+            // v0.3.1: reenvíos en varios grupos y fotos
+            db.execSQL("ALTER TABLE opportunities ADD COLUMN text_hash TEXT")
+            db.execSQL("ALTER TABLE opportunities ADD COLUMN also_in TEXT")
+            db.execSQL("ALTER TABLE opportunities ADD COLUMN photo TEXT")
+            db.execSQL("CREATE INDEX IF NOT EXISTS opp_hash ON opportunities(text_hash)")
         }
     }
 
@@ -123,6 +136,7 @@ class RadarDb private constructor(private val ctx: Context) :
         put("score", o.score); put("priority", o.priority); put("detected", o.detected)
         put("reasons", o.reasons); put("status", o.status); put("alerted", if (o.alerted) 1 else 0)
         put("spotter", if (o.spotter) 1 else 0)
+        put("text_hash", hashOf(o.text)); put("photo", o.photo)
     })
 
     /** filter: un estado (NUEVA, INTERESA...), "SPOTTER" para solo Spotter, o null para todas. */
@@ -135,23 +149,44 @@ class RadarDb private constructor(private val ctx: Context) :
             else -> { conds += "status=?"; args += filter }
         }
         return readableDatabase.rawQuery(
-            "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter FROM opportunities " +
+            "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter,also_in,photo FROM opportunities " +
                 "WHERE ${conds.joinToString(" AND ")} ORDER BY time DESC LIMIT $limit",
             args.toTypedArray()).use { c ->
             buildList {
                 while (c.moveToNext()) add(Opportunity(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3),
                     c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9),
-                    c.getInt(10) == 1, c.getInt(11) == 1))
+                    c.getInt(10) == 1, c.getInt(11) == 1, c.getString(12), c.getString(13)))
             }
         }
     }
 
     fun opportunity(id: Long): Opportunity? = readableDatabase.rawQuery(
-        "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter FROM opportunities WHERE id=?",
+        "SELECT id,time,grp,sender,text,score,priority,detected,reasons,status,alerted,spotter,also_in,photo FROM opportunities WHERE id=?",
         arrayOf(id.toString())).use { c ->
         if (!c.moveToNext()) null else Opportunity(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3),
             c.getString(4), c.getInt(5), c.getString(6), c.getString(7), c.getString(8), c.getString(9),
-            c.getInt(10) == 1, c.getInt(11) == 1)
+            c.getInt(10) == 1, c.getInt(11) == 1, c.getString(12), c.getString(13))
+    }
+
+    /** Huella del texto: igual para el mismo mensaje reenviado, aunque cambien emojis o espacios. */
+    fun hashOf(text: String) = com.gorditaancha.radar.engine.Text.hash(com.gorditaancha.radar.engine.Text.normalize(text))
+
+    /** La oportunidad más reciente con el mismo texto (en cualquier grupo) desde [since]. */
+    fun findByText(text: String, since: Long): Opportunity? = readableDatabase.rawQuery(
+        "SELECT id FROM opportunities WHERE text_hash=? AND time>=? ORDER BY time DESC LIMIT 1",
+        arrayOf(hashOf(text), since.toString())).use { if (it.moveToNext()) opportunity(it.getLong(0)) else null }
+
+    /** Anota que el mismo mensaje también llegó a otro grupo. */
+    fun addAlsoIn(id: Long, group: String) {
+        val o = opportunity(id) ?: return
+        val groups = o.alsoIn?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        if (group == o.group || group in groups) return
+        writableDatabase.update("opportunities", ContentValues().apply { put("also_in", (groups + group).joinToString("\n")) },
+            "id=?", arrayOf(id.toString()))
+    }
+
+    fun setPhoto(id: Long, path: String) {
+        writableDatabase.update("opportunities", ContentValues().apply { put("photo", path) }, "id=?", arrayOf(id.toString()))
     }
 
     fun countSpotter(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM opportunities WHERE spotter=1 AND status='NUEVA'", null)

@@ -1,6 +1,6 @@
 {
- "versionCode": 3,
- "versionName": "0.3.0",
+ "versionCode": 4,
+ "versionName": "0.3.1",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Diseño nuevo, Spotter (tus palabras más importantes, con sonido propio), aviso si el radar queda ciego, botones en la alerta y copia de seguridad."
+ "notes": "Diseño nuevo, Spotter con sonido propio, aviso si el radar queda ciego, una sola alerta para mensajes reenviados a varios grupos y fotos (experimental)."
 }

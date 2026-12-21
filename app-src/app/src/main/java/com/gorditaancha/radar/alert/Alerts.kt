@@ -65,7 +65,10 @@ object Alerts {
             .setSmallIcon(R.drawable.ic_radar)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(Notification.BigTextStyle().bigText(big))
+            .setStyle(com.gorditaancha.radar.service.Photos.load(o.photo)?.let { bmp ->
+                Notification.BigPictureStyle().bigPicture(bmp).setSummaryText(body)
+            } ?: Notification.BigTextStyle().bigText(big))
+            .apply { com.gorditaancha.radar.service.Photos.load(o.photo)?.let { setLargeIcon(it) } }
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_RECOMMENDATION)

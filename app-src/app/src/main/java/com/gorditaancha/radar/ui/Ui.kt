@@ -231,6 +231,14 @@ object Ui {
             .apply { bottomMargin = dp(ctx, 10) }
     }
 
+    /** Foto con bordes redondeados. */
+    fun photo(ctx: Context, bmp: android.graphics.Bitmap, heightDp: Int, radiusDp: Float = 14f) = android.widget.ImageView(ctx).apply {
+        setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        background = rounded(SURFACE_2, dpf(ctx, radiusDp))
+        outlineProvider = android.view.ViewOutlineProvider.BACKGROUND; clipToOutline = true
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, heightDp))
+    }
+
     fun wrapRow(ctx: Context, vararg views: View) = row(ctx).apply { views.forEach { addView(it) } }
 
     // --- prioridad ---
