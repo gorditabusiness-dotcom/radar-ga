@@ -48,6 +48,10 @@
 
         <activity android:name=".ui.OpportunityActivity" />
         <activity android:name=".ui.TasteActivity" />
+        <activity android:name=".ui.ComprasActivity" />
+        <activity android:name=".ui.CalcActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.PaqueteActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.PasantesActivity" />
         <receiver android:name=".alert.ActionReceiver" android:exported="false" />
 
         <service

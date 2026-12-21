@@ -137,6 +137,15 @@ class OpportunityActivity : Activity() {
             root.addView(tune)
         }
 
+        // --- calculadora con el precio del mensaje ---
+        val allText = (listOf(o.text) + com.gorditaancha.radar.engine.FollowUps.parse(o.follow).map { it.text }).joinToString("\n")
+        val bsFound = com.gorditaancha.radar.engine.Profit.parseBs(allText)
+        root.addView(Ui.wideButton(this, if (bsFound != null) "🧮  Calcular ganancia (${com.gorditaancha.radar.engine.Profit.bs(bsFound)})"
+            else "🧮  Calcular ganancia") {
+            startActivity(Intent(this, CalcActivity::class.java).putExtra("bs", bsFound ?: 0.0)
+                .putExtra("descr", o.text.take(300)).putExtra("vendedor", o.sender).putExtra("grupo", o.group))
+        })
+
         root.addView(Ui.text(this, "Tip: WhatsApp abre el grupo abajo de todo. Al tocar Abrir te copio un pedazo del " +
             "mensaje: en el chat tocá ⋮ › Buscar y pegalo para ir directo.", 12f, Ui.MUTED).apply {
             setPadding(Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 130))

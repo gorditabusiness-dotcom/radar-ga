@@ -281,7 +281,27 @@ class MainActivity : Activity() {
         row.addView(tile("✦", "Marcas", nSug) { startActivity(Intent(this, SuggestionsActivity::class.java)) })
         row.addView(tile("♡", "Gustos", 0) { startActivity(Intent(this, TasteActivity::class.java)) })
         row.addView(tile("⌕", "Probar", 0, last = true) { tryMessage() })
-        return row
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(row) }
+        // acceso al panel de compras
+        val cdb = com.gorditaancha.radar.data.ComprasDb.get(this)
+        val enCurso = cdb.paquetes().count { it.status == "ARMANDO" || it.status == "ENVIADO" || it.status == "PROBLEMA" }
+        col.addView(Ui.row(this).apply {
+            setPadding(Ui.dp(context, 16), Ui.dp(context, 14), Ui.dp(context, 16), Ui.dp(context, 14))
+            background = Ui.rounded(Ui.SURFACE, Ui.dpf(context, 16f), Ui.alpha(Ui.GOLD, 0.35f), 2)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = Ui.dp(context, 8) }
+            addView(Ui.text(context, "🧮", 20f, Ui.GOLD))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(Ui.dp(context, 12), 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(Ui.text(context, "Compras y ganancia", 14.5f, Ui.TEXT).apply { typeface = Ui.spartan(context, 700) })
+                addView(Ui.text(context, if (enCurso > 0) "$enCurso paquetes en curso" else "Calculadora, paquetes y pasantes", 12f, Ui.MUTED))
+            })
+            addView(Ui.text(context, "›", 22f, Ui.GOLD))
+            Ui.clickable(this, Ui.dpf(context, 16f)) { startActivity(Intent(context, ComprasActivity::class.java)) }
+        })
+        return col
     }
 
     // ---------- tarjeta de oportunidad ----------

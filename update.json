@@ -1,6 +1,6 @@
 {
- "versionCode": 9,
- "versionName": "0.5.1",
+ "versionCode": 10,
+ "versionName": "0.6.0",
  "apkUrl": "https://raw.githubusercontent.com/gorditabusiness-dotcom/radar-ga/main/apk/RadarGA.apk",
- "notes": "Deslizá las tarjetas (← descarta, → abre), botones ▲ ▼ por palabra, lo que el vendedor manda después de un Spotter queda colgado en su tarjeta, Spotter ordenado por puntaje, y no avisan las reacciones ni los mensajes con \"vendido\"."
+ "notes": "Nuevo panel de Compras: calculadora en Bs con cambio, guía y pasante, ganancia y rebajas, hasta cuánto pagar, paquetes y pasantes. Más: deslizar tarjetas, ▲ ▼ por palabra, mensajes de seguido en Spotter y no avisan reacciones ni \"vendido\"."
 }
